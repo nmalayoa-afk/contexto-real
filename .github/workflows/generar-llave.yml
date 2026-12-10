@@ -1,0 +1,33 @@
+name: Generar Keystore (Un solo uso)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  crear-llave:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Generar Keystore y convertir a Base64
+        run: |
+          keytool -genkeypair -v \
+            -keystore contextoreal-release.jks \
+            -alias contextoreal \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -storepass ContextoReal2026! \
+            -keypass ContextoReal2026! \
+            -dname "CN=Grupo7, OU=Desarrollo, O=ContextoReal, L=Lima, ST=Lima, C=PE"
+          base64 -w 0 contextoreal-release.jks > keystore_base64.txt
+
+      - name: Subir archivo Base64
+        uses: actions/upload-artifact@v4
+        with:
+          name: Llave-Base64
+          path: keystore_base64.txt
