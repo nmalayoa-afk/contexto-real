@@ -3,6 +3,7 @@ package com.grupo7.contextoreal
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Intent
 import android.graphics.Color
@@ -33,6 +34,10 @@ class FloatingBubbleService : Service() {
     private var isPanelVisible = false
     private var scanIndex = 0
     private val handler = Handler(Looper.getMainLooper())
+
+    companion object {
+        const val ACTION_STOP = "com.grupo7.contextoreal.ACTION_STOP"
+    }
 
     private data class VerificationResult(
         val badgeText: String,
@@ -79,6 +84,14 @@ class FloatingBubbleService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        return START_STICKY
+    }
+
     override fun onCreate() {
         super.onCreate()
         startForegroundNotification()
@@ -98,10 +111,23 @@ class FloatingBubbleService : Service() {
             val manager = getSystemService(NotificationManager::class.java)
             manager.createNotificationChannel(channel)
         }
+
+        val stopIntent = Intent(this, FloatingBubbleService::class.java).apply {
+            action = ACTION_STOP
+        }
+        val stopPendingIntent = PendingIntent.getService(
+            this,
+            0,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
         val notification: Notification = NotificationCompat.Builder(this, channelId)
             .setContentTitle("Contexto Real activo")
-            .setContentText("Toca la burbuja flotante para analizar cualquier video")
+            .setContentText("Toca aquí para cerrar la burbuja flotante")
             .setSmallIcon(R.drawable.ic_launcher)
+            .setContentIntent(stopPendingIntent)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Desactivar burbuja", stopPendingIntent)
             .build()
         startForeground(1, notification)
     }
@@ -291,11 +317,11 @@ class FloatingBubbleService : Service() {
 
         val reanalyzeBtn = Button(this).apply {
             text = "Re-analizar"
-            textSize = 14f
+            textSize = 13f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                rightMargin = 16
+                rightMargin = 12
             }
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#1E3A8A"))
@@ -308,12 +334,14 @@ class FloatingBubbleService : Service() {
             }
         }
 
-        val closeBtn = Button(this).apply {
-            text = "Cerrar panel"
-            textSize = 14f
+        val hidePanelBtn = Button(this).apply {
+            text = "Ocultar"
+            textSize = 13f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#0F2347"))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                rightMargin = 12
+            }
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#5EEAD4"))
                 cornerRadius = 24f
@@ -324,15 +352,35 @@ class FloatingBubbleService : Service() {
             }
         }
 
+        val stopBubbleBtn = Button(this).apply {
+            text = "Apagar"
+            textSize = 13f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#DC2626"))
+                cornerRadius = 24f
+            }
+            setOnClickListener {
+                stopSelf()
+            }
+        }
+
         actionsRow.addView(reanalyzeBtn)
-        actionsRow.addView(closeBtn)
+        actionsRow.addView(hidePanelBtn)
+        actionsRow.addView(stopBubbleBtn)
         panelView.addView(actionsRow)
     }
 
     override fun onDestroy() {
         super.onDestroy()
         handler.removeCallbacksAndMessages(null)
-        if (::bubbleView.isInitialized) windowManager.removeView(bubbleView)
-        if (::panelView.isInitialized) windowManager.removeView(panelView)
+        if (::bubbleView.isInitialized && bubbleView.isAttachedToWindow) {
+            windowManager.removeView(bubbleView)
+        }
+        if (::panelView.isInitialized && panelView.isAttachedToWindow) {
+            windowManager.removeView(panelView)
+        }
     }
 }
