@@ -26,8 +26,9 @@ jobs:
         run: |
           mkdir -p app/src/main/res/drawable
           cp ic_launcher.png app/src/main/res/drawable/ic_launcher.png
-          if [ -f "app/src/main/java/com/grupo7/contextoreal/app/src/main/java/com/grupo7/contextoreal/FloatingBubbleService.kt" ]; then
-            mv "app/src/main/java/com/grupo7/contextoreal/app/src/main/java/com/grupo7/contextoreal/FloatingBubbleService.kt" "app/src/main/java/com/grupo7/contextoreal/FloatingBubbleService.kt"
+          FOUND=$(find app -name "FloatingBubbleService.kt" | head -n 1)
+          if [ -n "$FOUND" ] && [ "$FOUND" != "app/src/main/java/com/grupo7/contextoreal/FloatingBubbleService.kt" ]; then
+            cp "$FOUND" "app/src/main/java/com/grupo7/contextoreal/FloatingBubbleService.kt"
             rm -rf "app/src/main/java/com/grupo7/contextoreal/app"
           fi
 
