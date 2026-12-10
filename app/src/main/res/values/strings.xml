@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Contexto Real</string>
+    <string name="accessibility_service_description">Permite a Contexto Real leer los subtítulos, descripciones y hashtags visibles en pantalla para verificar el contexto del video en tiempo real.</string>
+</resources>
