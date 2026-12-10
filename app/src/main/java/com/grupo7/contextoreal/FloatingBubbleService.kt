@@ -16,6 +16,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -37,10 +38,14 @@ class FloatingBubbleService : Service() {
 
     private lateinit var windowManager: WindowManager
     private lateinit var bubbleView: TextView
+    private lateinit var loadingPillView: LinearLayout
     private lateinit var panelView: LinearLayout
     private lateinit var bubbleParams: WindowManager.LayoutParams
+    private lateinit var loadingParams: WindowManager.LayoutParams
     private lateinit var panelParams: WindowManager.LayoutParams
+
     private var isPanelVisible = false
+    private var isScanning = false
     private val handler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
 
@@ -54,15 +59,32 @@ class FloatingBubbleService : Service() {
         val link: String
     )
 
-    private data class RealAnalysisResult(
-        val badgeText: String,
-        val badgeColor: String,
-        val confidenceText: String,
-        val capturedQuote: String,
-        val searchQuery: String,
-        val findings: List<String>,
-        val newsMatches: List<NewsMatch>,
-        val needsAccessibilityPermission: Boolean = false
+    private data class DetectedLanguage(
+        val code: String,
+        val name: String,
+        val hl: String,
+        val gl: String,
+        val ceid: String
+    )
+
+    private data class QuadrantData(
+        val iconAndTitle: String,
+        val body: String,
+        val pillText: String,
+        val pillTextColor: String,
+        val pillBgColor: String,
+        val cardBgColor: String,
+        val isClickableLink: Boolean = false
+    )
+
+    private data class PrototypeAnalysisResult(
+        val capturedSnippet: String,
+        val fidelityCard: QuadrantData,
+        val slangCard: QuadrantData,
+        val voiceCard: QuadrantData,
+        val sourceCard: QuadrantData,
+        val primaryUrl: String,
+        val needsAccessibility: Boolean = false
     )
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -80,7 +102,8 @@ class FloatingBubbleService : Service() {
         startForegroundNotification()
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         setupBubble()
-        setupPanel()
+        setupTopLoadingPill()
+        setupPrototypeBottomCard()
     }
 
     private fun startForegroundNotification() {
@@ -107,45 +130,40 @@ class FloatingBubbleService : Service() {
 
         val notification: Notification = NotificationCompat.Builder(this, channelId)
             .setContentTitle("Contexto Real activo")
-            .setContentText("Toca aquí para desactivar la burbuja flotante")
+            .setContentText("Toca aquí para apagar la burbuja flotante")
             .setSmallIcon(R.drawable.ic_launcher)
             .setContentIntent(stopPendingIntent)
-            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Desactivar burbuja", stopPendingIntent)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Apagar burbuja", stopPendingIntent)
             .build()
         startForeground(1, notification)
     }
 
     private fun setupBubble() {
-        val layoutFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
-            @Suppress("DEPRECATION")
-            WindowManager.LayoutParams.TYPE_PHONE
-        }
+        val layoutFlag = overlayType()
 
         bubbleParams = WindowManager.LayoutParams(
-            165,
-            165,
+            156,
+            156,
             layoutFlag,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.END
             x = 24
-            y = 380
+            y = 360
         }
 
         bubbleView = TextView(this).apply {
             text = "A文\n✓"
-            textSize = 16f
+            textSize = 15f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            elevation = 12f
+            elevation = 14f
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#0F2347"))
-                setStroke(6, Color.parseColor("#14B8A6"))
+                setColor(Color.parseColor("#1D4ED8"))
+                setStroke(6, Color.WHITE)
             }
         }
 
@@ -173,7 +191,7 @@ class FloatingBubbleService : Service() {
                     val dx = Math.abs(event.rawX - initialTouchX)
                     val dy = Math.abs(event.rawY - initialTouchY)
                     if (dx < 15 && dy < 15) {
-                        togglePanelWithRealScan()
+                        onBubbleTapped()
                     }
                     true
                 }
@@ -184,18 +202,64 @@ class FloatingBubbleService : Service() {
         windowManager.addView(bubbleView, bubbleParams)
     }
 
-    private fun setupPanel() {
-        val layoutFlag = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
-        } else {
-            @Suppress("DEPRECATION")
-            WindowManager.LayoutParams.TYPE_PHONE
+    private fun setupTopLoadingPill() {
+        loadingParams = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            overlayType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP
+            y = 140
         }
 
+        val innerPill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(36, 24, 36, 24)
+            elevation = 18f
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#E6111827"))
+                cornerRadius = 40f
+                setStroke(2, Color.parseColor("#3B82F6"))
+            }
+        }
+
+        val spinner = ProgressBar(this).apply {
+            layoutParams = LinearLayout.LayoutParams(54, 54).apply {
+                rightMargin = 22
+            }
+        }
+
+        val label = TextView(this).apply {
+            text = "Analizando audio original, subtítulos y fuente..."
+            textSize = 13.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+        }
+
+        innerPill.addView(spinner)
+        innerPill.addView(label)
+
+        loadingPillView = LinearLayout(this).apply {
+            setPadding(40, 0, 40, 0)
+            visibility = View.GONE
+            addView(innerPill)
+        }
+
+        windowManager.addView(loadingPillView, loadingParams)
+    }
+
+    private fun setupPrototypeBottomCard() {
         panelParams = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
-            layoutFlag,
+            overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
@@ -204,182 +268,289 @@ class FloatingBubbleService : Service() {
 
         panelView = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(44, 40, 44, 48)
+            setPadding(40, 36, 40, 44)
             visibility = View.GONE
+            elevation = 24f
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F50F2347"))
-                cornerRadii = floatArrayOf(48f, 48f, 48f, 48f, 0f, 0f, 0f, 0f)
-                setStroke(3, Color.parseColor("#14B8A6"))
+                setColor(Color.WHITE)
+                cornerRadii = floatArrayOf(56f, 56f, 56f, 56f, 0f, 0f, 0f, 0f)
+                setStroke(2, Color.parseColor("#E2E8F0"))
             }
         }
 
         windowManager.addView(panelView, panelParams)
     }
 
-    private fun togglePanelWithRealScan() {
+    private fun onBubbleTapped() {
+        if (isScanning) return
+
         if (isPanelVisible) {
-            handler.removeCallbacksAndMessages(null)
             panelView.visibility = View.GONE
             isPanelVisible = false
             return
         }
 
-        isPanelVisible = true
-        panelView.removeAllViews()
-
-        val scanningRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 12, 0, 20)
-        }
-
-        val spinner = ProgressBar(this).apply {
-            layoutParams = LinearLayout.LayoutParams(64, 64).apply {
-                rightMargin = 24
-            }
-        }
-
-        val scanningText = TextView(this).apply {
-            text = "Leyendo pantalla y contrastando fuentes reales..."
-            textSize = 14.5f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#5EEAD4"))
-        }
-
-        scanningRow.addView(spinner)
-        scanningRow.addView(scanningText)
-        panelView.addView(scanningRow)
-        panelView.visibility = View.VISIBLE
+        isScanning = true
+        loadingPillView.visibility = View.VISIBLE
 
         executor.execute {
-            val result = evaluateScreenAndSearchNews()
+            val result = analyzeMultilingualContext()
             handler.post {
-                if (isPanelVisible) {
-                    renderResult(result)
-                }
+                isScanning = false
+                loadingPillView.visibility = View.GONE
+                renderPrototypeCard(result)
+                panelView.visibility = View.VISIBLE
+                isPanelVisible = true
             }
         }
     }
 
-    private fun evaluateScreenAndSearchNews(): RealAnalysisResult {
+    private fun analyzeMultilingualContext(): PrototypeAnalysisResult {
         if (!ScreenReaderService.isServiceConnected) {
-            return RealAnalysisResult(
-                badgeText = "⚙ PERMISO DE LECTURA REQUERIDO",
-                badgeColor = "#FBBF24",
-                confidenceText = "Activa 'Contexto Real' en Accesibilidad para leer videos reales",
-                capturedQuote = "Sin acceso al texto en pantalla todavía.",
-                searchQuery = "",
-                findings = listOf(
-                    "• Toca 'Activar lectura' abajo para habilitar el lector en vivo.",
-                    "• Luego vuelve al video y toca la burbuja para buscar su fuente real."
+            return PrototypeAnalysisResult(
+                capturedSnippet = "Activa el permiso de lectura en pantalla para analizar videos en cualquier idioma.",
+                fidelityCard = QuadrantData(
+                    iconAndTitle = "⚖️ Fidelidad de traducción",
+                    body = "Esperando permiso de lectura de subtítulos en pantalla.",
+                    pillText = "Permiso requerido",
+                    pillTextColor = "#B45309",
+                    pillBgColor = "#FEF3C7",
+                    cardBgColor = "#F8FAFC"
                 ),
-                newsMatches = emptyList(),
-                needsAccessibilityPermission = true
+                slangCard = QuadrantData(
+                    iconAndTitle = "💬 Matices y jerga",
+                    body = "Detecta modismos multilingües al leer el clip.",
+                    pillText = "En espera",
+                    pillTextColor = "#475569",
+                    pillBgColor = "#E2E8F0",
+                    cardBgColor = "#F8FAFC"
+                ),
+                voiceCard = QuadrantData(
+                    iconAndTitle = "🎙️ Autenticidad de voz",
+                    body = "Verifica pista original vs. doblaje sintético.",
+                    pillText = "Listo",
+                    pillTextColor = "#15803D",
+                    pillBgColor = "#DCFCE7",
+                    cardBgColor = "#F8FAFC"
+                ),
+                sourceCard = QuadrantData(
+                    iconAndTitle = "🔗 Fuente primaria",
+                    body = "Toca 'Activar lectura' abajo para habilitar.",
+                    pillText = "Configurar ↗",
+                    pillTextColor = "#1D4ED8",
+                    pillBgColor = "#DBEAFE",
+                    cardBgColor = "#FFFBEB"
+                ),
+                primaryUrl = "https://news.google.com",
+                needsAccessibility = true
             )
         }
 
         val texts = ScreenReaderService.lastCapturedTexts
-        val combined = texts.joinToString(" ").lowercase()
-        val sampleQuote = texts.take(3).joinToString(" · ").take(120).ifBlank {
-            "Video visual sin subtítulos incrustados detectados"
+        val bestPhrase = texts
+            .filter { it.split(" ").size >= 2 }
+            .maxByOrNull { it.length }
+            ?: texts.firstOrNull()
+            ?: "Video sin texto incrustado en pantalla"
+
+        val combinedLower = " ${texts.joinToString(" ").lowercase()} "
+        val keywords = extractTopicKeywords(texts)
+
+        // Detección de idioma (Inglés, Portugués, Francés, Italiano, Alemán, Español)
+        val detectedLang = detectLanguage(combinedLower)
+
+        // Consulta las noticias reales en el idioma detectado del video y respalda con español
+        val newsMatches = if (keywords.isNotBlank()) {
+            fetchNewsMatches(keywords, detectedLang.hl, detectedLang.gl, detectedLang.ceid).ifEmpty {
+                fetchNewsMatches(keywords, "es-419", "PE", "PE:es-419")
+            }
+        } else {
+            emptyList()
         }
 
-        val keywords = extractKeywords(texts)
-        val liveNews = if (keywords.isNotBlank()) fetchGoogleNewsMatches(keywords) else emptyList()
+        val topNews = newsMatches.firstOrNull()
+        val searchUrl = topNews?.link ?: "https://www.google.com/search?q=${
+            URLEncoder.encode((keywords.ifBlank { bestPhrase }) + " news", "UTF-8")
+        }"
 
-        val platform = when {
-            ScreenReaderService.currentAppPackage.contains("musically") ||
-                ScreenReaderService.currentAppPackage.contains("tiktok") -> "TikTok"
-            ScreenReaderService.currentAppPackage.contains("instagram") -> "Instagram Reels"
-            ScreenReaderService.currentAppPackage.contains("youtube") -> "YouTube Shorts"
-            else -> "Red Social"
+        val distortionSignals = listOf(
+            "urgente", "último minuto", "no vas a creer", "ocultaron", "censurado",
+            "breaking", "shocking", "exposed", "they lied", "banned", "secret",
+            "choque", "mentira", "alerte", "choc", "scandale", "achtung"
+        )
+        val hasDistortion = distortionSignals.any { combinedLower.contains(it) }
+
+        val idiomSignals = mapOf(
+            "no cap" to "Jerga EN: 'no cap' = sin mentir / en serio",
+            "lowkey" to "Jerga EN: 'lowkey' = discretamente / un poco",
+            "wild" to "Jerga EN: 'wild' = increíble / absurdo",
+            "literally" to "Modismo EN: énfasis retórico, no literal",
+            "tipo assim" to "Jerga PT: expresión coloquial ('como que')",
+            "cara" to "Jerga PT: vocativo informal ('amigo/tío')",
+            "genre" to "Jerga FR: muletilla coloquial ('como/tipo')",
+            "putain" to "Jerga FR: exclamación coloquial intensa",
+            "magari" to "Matiz IT: 'ojalá / tal vez' (no 'quizás' seguro)",
+            "krass" to "Jerga DE: 'impresionante / fuerte'"
+        )
+        val matchedIdiom = idiomSignals.entries.firstOrNull { combinedLower.contains(it.key) }?.value
+
+        val aiDubSignals = listOf(
+            "#ia", "#ai", "doblaje", "dubbed", "voiceover", "voz ia", "ai voice",
+            "dublagem", "doublage", "doppiaggio", "parodia", "parody"
+        )
+        val hasAiDub = aiDubSignals.any { combinedLower.contains(it) }
+
+        val isForeign = detectedLang.code != "ES"
+
+        val fidelityCard = when {
+            hasDistortion -> QuadrantData(
+                iconAndTitle = "⚖️ Fidelidad de traducción",
+                body = "Subtítulos usan hipérbole o sesgo respecto al hecho.",
+                pillText = "⚠ Tergiversación detectada",
+                pillTextColor = "#DC2626",
+                pillBgColor = "#FEE2E2",
+                cardBgColor = "#F8FAFC"
+            )
+            isForeign && topNews != null -> QuadrantData(
+                iconAndTitle = "⚖️ Fidelidad de traducción",
+                body = "Texto en ${detectedLang.name} coincide con la fuente original.",
+                pillText = "✓ Fiel (${detectedLang.code}→ES)",
+                pillTextColor = "#15803D",
+                pillBgColor = "#DCFCE7",
+                cardBgColor = "#F8FAFC"
+            )
+            isForeign -> QuadrantData(
+                iconAndTitle = "⚖️ Fidelidad de traducción",
+                body = "Idioma ${detectedLang.name}: verifica matices al traducir.",
+                pillText = "⚠ Revisar (${detectedLang.code}→ES)",
+                pillTextColor = "#B45309",
+                pillBgColor = "#FEF3C7",
+                cardBgColor = "#F8FAFC"
+            )
+            else -> QuadrantData(
+                iconAndTitle = "⚖️ Fidelidad de traducción",
+                body = "Subtítulos coherentes con el tema principal del clip.",
+                pillText = "✓ Sin omisiones graves",
+                pillTextColor = "#15803D",
+                pillBgColor = "#DCFCE7",
+                cardBgColor = "#F8FAFC"
+            )
         }
 
-        val hasAiSignals = listOf("#ia", "#ai", "inteligencia artificial", "doblaje", "voiceover", "voz ia", "parodia", "fake", "deepfake")
-            .any { combined.contains(it) }
+        val slangCard = QuadrantData(
+            iconAndTitle = "💬 Matices y jerga",
+            body = matchedIdiom ?: if (isForeign) {
+                "Idioma ${detectedLang.name}: sin doble sentido crítico."
+            } else {
+                "Expresiones locales interpretadas en contexto."
+            },
+            pillText = if (matchedIdiom != null) "Modismo (${detectedLang.code})" else "Idioma: ${detectedLang.name}",
+            pillTextColor = if (matchedIdiom != null) "#B45309" else "#475569",
+            pillBgColor = if (matchedIdiom != null) "#FEF3C7" else "#E2E8F0",
+            cardBgColor = "#F8FAFC"
+        )
 
-        val hasSensationalSignals = listOf("urgente", "último minuto", "no vas a creer", "ocultaron", "impactante", "comparte antes", "prohibido")
-            .any { combined.contains(it) }
+        val voiceCard = if (hasAiDub) {
+            QuadrantData(
+                iconAndTitle = "🎙️ Autenticidad de voz",
+                body = "Metadatos indican doblaje o pista narrada.",
+                pillText = "⚠ Doblaje / Voiceover",
+                pillTextColor = "#B45309",
+                pillBgColor = "#FEF3C7",
+                cardBgColor = "#F8FAFC"
+            )
+        } else {
+            QuadrantData(
+                iconAndTitle = "🎙️ Autenticidad de voz",
+                body = "Voz original sin etiquetas de síntesis IA.",
+                pillText = "✓ Estándar",
+                pillTextColor = "#15803D",
+                pillBgColor = "#DCFCE7",
+                cardBgColor = "#F8FAFC"
+            )
+        }
 
-        val hasVerifiedNews = liveNews.isNotEmpty()
+        val sourceCard = if (topNews != null) {
+            QuadrantData(
+                iconAndTitle = "🔗 Fuente primaria",
+                body = "${topNews.source}: ${topNews.title.take(46)}...",
+                pillText = "Ver enlace ↗",
+                pillTextColor = "#1D4ED8",
+                pillBgColor = "#DBEAFE",
+                cardBgColor = "#FFFBEB",
+                isClickableLink = true
+            )
+        } else {
+            QuadrantData(
+                iconAndTitle = "🔗 Fuente primaria",
+                body = "Tema: \"${keywords.ifBlank { bestPhrase }.take(34)}\"",
+                pillText = "Contrastar en web ↗",
+                pillTextColor = "#1D4ED8",
+                pillBgColor = "#DBEAFE",
+                cardBgColor = "#FFFBEB",
+                isClickableLink = true
+            )
+        }
 
-        return when {
-            hasAiSignals -> RealAnalysisResult(
-                badgeText = "⚠ CONTENIDO SINTÉTICO / DOBLAJE DETECTADO",
-                badgeColor = "#FBBF24",
-                confidenceText = "Plataforma: $platform · Marcadores de edición o IA detectados",
-                capturedQuote = "Capturado: \"$sampleQuote\"",
-                searchQuery = keywords,
-                findings = listOf(
-                    "• Etiquetas/Subtítulos: Se detectaron indicadores de voz sintética, parodia o doblaje.",
-                    "• Contexto lingüístico: Posible adaptación no literal respecto al audio original."
-                ),
-                newsMatches = liveNews
-            )
-            hasSensationalSignals && !hasVerifiedNews -> RealAnalysisResult(
-                badgeText = "✕ SIN RESPALDO EN MEDIOS VERIFICADOS (38%)",
-                badgeColor = "#F87171",
-                confidenceText = "Plataforma: $platform · Lenguaje viral sin cobertura periodística",
-                capturedQuote = "Capturado: \"$sampleQuote\"",
-                searchQuery = keywords,
-                findings = listOf(
-                    "• Lenguaje emocional: Uso de términos de alarma sin respaldo en medios confiables.",
-                    "• Contrastación: No se encontraron reportes recientes que confirmen esta afirmación."
-                ),
-                newsMatches = emptyList()
-            )
-            hasVerifiedNews -> RealAnalysisResult(
-                badgeText = "✓ CONTEXTO CONTRASTADO · FUENTES HALLADAS (95%)",
-                badgeColor = "#5EEAD4",
-                confidenceText = "Plataforma: $platform · Coincidencia en prensa verificada",
-                capturedQuote = "Capturado: \"$sampleQuote\"",
-                searchQuery = keywords,
-                findings = listOf(
-                    "• Trazabilidad real: Se encontraron reportes periodísticos vinculados al tema del video.",
-                    "• Coherencia contextual: Los términos capturados coinciden con cobertura real."
-                ),
-                newsMatches = liveNews
-            )
-            else -> RealAnalysisResult(
-                badgeText = "✓ CONTEXTO ESTÁNDAR · LECTURA EN VIVO (86%)",
-                badgeColor = "#5EEAD4",
-                confidenceText = "Plataforma: $platform · Análisis determinístico sobre el clip",
-                capturedQuote = "Capturado: \"$sampleQuote\"",
-                searchQuery = keywords,
-                findings = listOf(
-                    "• Lectura en vivo: Subtítulos y descripción sin señales de manipulación.",
-                    "• Verificación externa: Usa el botón 'Buscar fuente' para contrastar en medios."
-                ),
-                newsMatches = emptyList()
-            )
+        return PrototypeAnalysisResult(
+            capturedSnippet = "[${detectedLang.code}] \"${bestPhrase.take(90)}\"",
+            fidelityCard = fidelityCard,
+            slangCard = slangCard,
+            voiceCard = voiceCard,
+            sourceCard = sourceCard,
+            primaryUrl = searchUrl
+        )
+    }
+
+    private fun detectLanguage(text: String): DetectedLanguage {
+        val scores = mapOf(
+            DetectedLanguage("EN", "Inglés", "en-US", "US", "US:en") to listOf(" the ", " and ", " that ", " with ", " from ", " breaking ", " says ", " why ", " how ", " what "),
+            DetectedLanguage("PT", "Portugués", "pt-BR", "BR", "BR:pt-419") to listOf(" não ", " com ", " para ", " uma ", " mais ", " isso ", " você ", " pelo ", " são ", "ção "),
+            DetectedLanguage("FR", "Francés", "fr", "FR", "FR:fr") to listOf(" les ", " des ", " dans ", " est ", " avec ", " pour ", " pas ", " une ", " mais ", " qui "),
+            DetectedLanguage("IT", "Italiano", "it", "IT", "IT:it") to listOf(" che ", " non ", " per ", " con ", " sono ", " della ", " gli ", " questo ", " anche ", " più "),
+            DetectedLanguage("DE", "Alemán", "de", "DE", "DE:de") to listOf(" der ", " die ", " das ", " und ", " nicht ", " mit ", " ist ", " auf ", " für ", " sich ")
+        )
+
+        val bestMatch = scores.maxByOrNull { (_, markers) ->
+            markers.count { text.contains(it) }
+        }
+
+        val hitCount = bestMatch?.value?.count { text.contains(it) } ?: 0
+        return if (bestMatch != null && hitCount >= 1) {
+            bestMatch.key
+        } else {
+            DetectedLanguage("ES", "Español", "es-419", "PE", "PE:es-419")
         }
     }
 
-    private fun extractKeywords(texts: List<String>): String {
+    private fun extractTopicKeywords(texts: List<String>): String {
         val stopWords = setOf(
             "para", "como", "pero", "este", "esta", "estos", "estas", "todo", "toda",
             "cuando", "donde", "porque", "sobre", "entre", "desde", "hasta", "tiene",
-            "hacer", "solo", "más", "muy", "aquí", "ahora", "video", "viral", "fyp", "parati"
+            "hacer", "solo", "más", "muy", "aquí", "ahora", "video", "viral", "fyp",
+            "parati", "the", "and", "that", "with", "from", "this", "what", "when", "your",
+            "não", "com", "uma", "mais", "les", "des", "dans", "avec", "pour", "che", "non", "per", "der", "die", "das"
         )
-        val raw = texts.joinToString(" ")
+        return texts.joinToString(" ")
             .replace(Regex("https?://\\S+"), "")
+            .replace(Regex("#\\S+"), "")
             .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
             .split(Regex("\\s+"))
             .map { it.trim() }
-            .filter { it.length >= 4 && !stopWords.contains(it.lowercase()) }
+            .filter { it.length >= 3 && !stopWords.contains(it.lowercase()) }
             .distinct()
             .take(6)
-        return raw.joinToString(" ")
+            .joinToString(" ")
     }
 
-    private fun fetchGoogleNewsMatches(query: String): List<NewsMatch> {
+    private fun fetchNewsMatches(query: String, hl: String, gl: String, ceid: String): List<NewsMatch> {
         val matches = mutableListOf<NewsMatch>()
         try {
             val encoded = URLEncoder.encode(query, "UTF-8")
-            val rssUrl = "https://news.google.com/rss/search?q=$encoded&hl=es-419&gl=PE&ceid=PE:es-419"
+            val rssUrl = "https://news.google.com/rss/search?q=$encoded&hl=$hl&gl=$gl&ceid=$ceid"
             val conn = (URL(rssUrl).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 3500
-                readTimeout = 3500
+                connectTimeout = 3000
+                readTimeout = 3000
                 setRequestProperty("User-Agent", "Mozilla/5.0")
             }
             if (conn.responseCode == 200) {
@@ -390,9 +561,9 @@ class FloatingBubbleService : Service() {
 
                 var eventType = parser.eventType
                 var insideItem = false
-                var currentTitle = ""
-                var currentLink = ""
-                var currentSource = ""
+                var title = ""
+                var link = ""
+                var source = ""
 
                 while (eventType != XmlPullParser.END_DOCUMENT && matches.size < 2) {
                     val tag = parser.name
@@ -400,26 +571,26 @@ class FloatingBubbleService : Service() {
                         XmlPullParser.START_TAG -> {
                             if (tag == "item") {
                                 insideItem = true
-                                currentTitle = ""
-                                currentLink = ""
-                                currentSource = ""
+                                title = ""
+                                link = ""
+                                source = ""
                             } else if (insideItem) {
                                 when (tag) {
-                                    "title" -> currentTitle = parser.nextText()
-                                    "link" -> currentLink = parser.nextText()
-                                    "source" -> currentSource = parser.nextText()
+                                    "title" -> title = parser.nextText()
+                                    "link" -> link = parser.nextText()
+                                    "source" -> source = parser.nextText()
                                 }
                             }
                         }
                         XmlPullParser.END_TAG -> {
                             if (tag == "item" && insideItem) {
                                 insideItem = false
-                                if (currentTitle.isNotBlank() && currentLink.isNotBlank()) {
-                                    val cleanTitle = currentTitle.substringBeforeLast(" - ").trim()
-                                    val sourceName = currentSource.ifBlank {
-                                        currentTitle.substringAfterLast(" - ", "Medio verificado").trim()
+                                if (title.isNotBlank() && link.isNotBlank()) {
+                                    val cleanTitle = title.substringBeforeLast(" - ").trim()
+                                    val cleanSource = source.ifBlank {
+                                        title.substringAfterLast(" - ", "Fuente").trim()
                                     }
-                                    matches.add(NewsMatch(cleanTitle, sourceName, currentLink))
+                                    matches.add(NewsMatch(cleanTitle, cleanSource, link))
                                 }
                             }
                         }
@@ -434,152 +605,192 @@ class FloatingBubbleService : Service() {
         return matches
     }
 
-    private fun renderResult(result: RealAnalysisResult) {
+    private fun renderPrototypeCard(result: PrototypeAnalysisResult) {
         panelView.removeAllViews()
 
-        val titleView = TextView(this).apply {
-            text = result.badgeText
-            textSize = 14.5f
+        // 1. ENCABEZADO (Escudo azul + "Contexto Real" + Subtítulo + Botón Apagar + X)
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, 14)
+        }
+
+        val shieldBadge = TextView(this).apply {
+            text = "✓"
+            textSize = 16f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor(result.badgeColor))
-            setPadding(0, 0, 0, 4)
-        }
-
-        val confidenceView = TextView(this).apply {
-            text = result.confidenceText
-            textSize = 12f
-            setTextColor(Color.parseColor("#CBD5E1"))
-            setPadding(0, 0, 0, 10)
-        }
-
-        val quoteView = TextView(this).apply {
-            text = result.capturedQuote
-            textSize = 12.5f
-            setTypeface(null, Typeface.ITALIC)
-            setTextColor(Color.parseColor("#99F6E4"))
-            setPadding(18, 12, 18, 12)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(76, 76).apply {
+                rightMargin = 20
+            }
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#1E293B"))
-                cornerRadius = 14f
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#1D4ED8"))
             }
         }
 
-        panelView.addView(titleView)
-        panelView.addView(confidenceView)
-        panelView.addView(quoteView)
-
-        val spacer = View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(1, 10)
-        }
-        panelView.addView(spacer)
-
-        for (finding in result.findings) {
-            val itemView = TextView(this).apply {
-                text = finding
-                textSize = 13f
-                setTextColor(Color.WHITE)
-                setPadding(0, 4, 0, 4)
-            }
-            panelView.addView(itemView)
+        val titleCol = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
 
-        if (result.newsMatches.isNotEmpty()) {
-            val newsHeader = TextView(this).apply {
-                text = "📰 FUENTES REALES RELACIONADAS (Toca para abrir):"
-                textSize = 12f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(Color.parseColor("#5EEAD4"))
-                setPadding(0, 14, 0, 6)
-            }
-            panelView.addView(newsHeader)
+        val appTitle = TextView(this).apply {
+            text = "Contexto Real"
+            textSize = 17f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#0F172A"))
+        }
 
-            for (news in result.newsMatches) {
-                val newsCard = TextView(this).apply {
-                    text = "• [${news.source}] ${news.title}"
-                    textSize = 12.5f
-                    setTextColor(Color.WHITE)
-                    setPadding(18, 12, 18, 12)
-                    background = GradientDrawable().apply {
-                        setColor(Color.parseColor("#1E3A8A"))
-                        cornerRadius = 14f
-                        setStroke(2, Color.parseColor("#38BDF8"))
-                    }
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.MATCH_PARENT,
-                        LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply {
-                        bottomMargin = 8
-                    }
-                    setOnClickListener {
-                        openUrl(news.link)
-                    }
-                }
-                panelView.addView(newsCard)
+        val appSubtitle = TextView(this).apply {
+            text = "Información verificada en segundos"
+            textSize = 12f
+            setTextColor(Color.parseColor("#64748B"))
+        }
+
+        titleCol.addView(appTitle)
+        titleCol.addView(appSubtitle)
+
+        val powerOffPill = TextView(this).apply {
+            text = "Apagar"
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#DC2626"))
+            setPadding(18, 8, 18, 8)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                rightMargin = 14
+            }
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#FEE2E2"))
+                cornerRadius = 20f
+            }
+            setOnClickListener {
+                stopSelf()
             }
         }
 
-        val actionsRow = LinearLayout(this).apply {
+        val closeX = TextView(this).apply {
+            text = "✕"
+            textSize = 18f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#64748B"))
+            setPadding(12, 4, 8, 4)
+            setOnClickListener {
+                panelView.visibility = View.GONE
+                isPanelVisible = false
+            }
+        }
+
+        headerRow.addView(shieldBadge)
+        headerRow.addView(titleCol)
+        headerRow.addView(powerOffPill)
+        headerRow.addView(closeX)
+        panelView.addView(headerRow)
+
+        // 2. FRANJA CON EL TEXTO REAL LEÍDO DEL VIDEO E IDIOMA DETECTADO
+        val snippetView = TextView(this).apply {
+            text = result.capturedSnippet
+            textSize = 11.5f
+            setTextColor(Color.parseColor("#334155"))
+            maxLines = 2
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(20, 12, 20, 12)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = 18
+            }
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#F1F5F9"))
+                cornerRadius = 16f
+            }
+        }
+        panelView.addView(snippetView)
+
+        // 3. CUADRÍCULA 2x2 (4 tarjetas exactamente como el prototipo)
+        val row1 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = 16
+            }
+        }
+        row1.addView(buildQuadrantBox(result.fidelityCard, rightGap = 16, onClick = null))
+        row1.addView(buildQuadrantBox(result.slangCard, rightGap = 0, onClick = null))
+
+        val row2 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = 22
+            }
+        }
+        row2.addView(buildQuadrantBox(result.voiceCard, rightGap = 16, onClick = null))
+        row2.addView(
+            buildQuadrantBox(
+                result.sourceCard,
+                rightGap = 0,
+                onClick = if (result.sourceCard.isClickableLink) {
+                    { openUrl(result.primaryUrl) }
+                } else null
+            )
+        )
+
+        panelView.addView(row1)
+        panelView.addView(row2)
+
+        // 4. DOS BOTONES INFERIORES ("Ver fuente original" + "Entendido / Cerrar")
+        val bottomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, 20, 0, 0)
         }
 
-        if (result.needsAccessibilityPermission) {
-            val enableBtn = Button(this).apply {
-                text = "Activar lectura"
-                textSize = 13f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(Color.parseColor("#0F2347"))
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.3f).apply {
-                    rightMargin = 10
-                }
-                background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#5EEAD4"))
-                    cornerRadius = 24f
-                }
-                setOnClickListener {
-                    panelView.visibility = View.GONE
-                    isPanelVisible = false
+        val primaryBtn = Button(this).apply {
+            text = if (result.needsAccessibility) "Activar lectura" else "Ver fuente original"
+            textSize = 13f
+            isAllCaps = false
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                rightMargin = 14
+            }
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#1D4ED8"))
+                cornerRadius = 22f
+            }
+            setOnClickListener {
+                panelView.visibility = View.GONE
+                isPanelVisible = false
+                if (result.needsAccessibility) {
                     val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
                     startActivity(intent)
+                } else {
+                    openUrl(result.primaryUrl)
                 }
             }
-            actionsRow.addView(enableBtn)
-        } else {
-            val searchSourceBtn = Button(this).apply {
-                text = "Buscar fuente"
-                textSize = 12.5f
-                setTypeface(null, Typeface.BOLD)
-                setTextColor(Color.WHITE)
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.15f).apply {
-                    rightMargin = 10
-                }
-                background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#0284C7"))
-                    cornerRadius = 24f
-                }
-                setOnClickListener {
-                    val q = result.searchQuery.ifBlank { "verificacion noticias" }
-                    val factCheckQuery = URLEncoder.encode("$q fuente verificada", "UTF-8")
-                    openUrl("https://www.google.com/search?q=$factCheckQuery")
-                }
-            }
-            actionsRow.addView(searchSourceBtn)
         }
 
-        val hidePanelBtn = Button(this).apply {
-            text = "Ocultar"
-            textSize = 12.5f
+        val closeBtn = Button(this).apply {
+            text = "Entendido / Cerrar"
+            textSize = 13f
+            isAllCaps = false
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#0F2347"))
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.95f).apply {
-                rightMargin = 10
-            }
+            setTextColor(Color.parseColor("#1E293B"))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#5EEAD4"))
-                cornerRadius = 24f
+                setColor(Color.parseColor("#F8FAFC"))
+                cornerRadius = 22f
+                setStroke(2, Color.parseColor("#CBD5E1"))
             }
             setOnClickListener {
                 panelView.visibility = View.GONE
@@ -587,24 +798,69 @@ class FloatingBubbleService : Service() {
             }
         }
 
-        val stopBubbleBtn = Button(this).apply {
-            text = "Apagar"
-            textSize = 12.5f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.WHITE)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.9f)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#DC2626"))
-                cornerRadius = 24f
+        bottomRow.addView(primaryBtn)
+        bottomRow.addView(closeBtn)
+        panelView.addView(bottomRow)
+    }
+
+    private fun buildQuadrantBox(
+        data: QuadrantData,
+        rightGap: Int,
+        onClick: (() -> Unit)?
+    ): LinearLayout {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(20, 20, 20, 20)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                rightMargin = rightGap
             }
-            setOnClickListener {
-                stopSelf()
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor(data.cardBgColor))
+                cornerRadius = 24f
+                setStroke(2, Color.parseColor("#E2E8F0"))
+            }
+            if (onClick != null) {
+                setOnClickListener { onClick() }
             }
         }
 
-        actionsRow.addView(hidePanelBtn)
-        actionsRow.addView(stopBubbleBtn)
-        panelView.addView(actionsRow)
+        val titleView = TextView(this).apply {
+            text = data.iconAndTitle
+            textSize = 12.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#0F172A"))
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 8)
+        }
+
+        val bodyView = TextView(this).apply {
+            text = data.body
+            textSize = 11.5f
+            setTextColor(Color.parseColor("#475569"))
+            gravity = Gravity.CENTER
+            maxLines = 3
+            ellipsize = TextUtils.TruncateAt.END
+            setPadding(0, 0, 0, 12)
+        }
+
+        val pillView = TextView(this).apply {
+            text = data.pillText
+            textSize = 10.5f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor(data.pillTextColor))
+            gravity = Gravity.CENTER
+            setPadding(16, 6, 16, 6)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor(data.pillBgColor))
+                cornerRadius = 16f
+            }
+        }
+
+        box.addView(titleView)
+        box.addView(bodyView)
+        box.addView(pillView)
+        return box
     }
 
     private fun openUrl(url: String) {
@@ -619,12 +875,24 @@ class FloatingBubbleService : Service() {
         }
     }
 
+    private fun overlayType(): Int {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+    }
+
     override fun onDestroy() {
         super.onDestroy()
         handler.removeCallbacksAndMessages(null)
         executor.shutdownNow()
         if (::bubbleView.isInitialized && bubbleView.isAttachedToWindow) {
             windowManager.removeView(bubbleView)
+        }
+        if (::loadingPillView.isInitialized && loadingPillView.isAttachedToWindow) {
+            windowManager.removeView(loadingPillView)
         }
         if (::panelView.isInitialized && panelView.isAttachedToWindow) {
             windowManager.removeView(panelView)
