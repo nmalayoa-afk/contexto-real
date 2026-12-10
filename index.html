@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Contexto Real — Prototipo Web Interactivo</title>
+  <style>
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body {
+      margin: 0;
+      background: #0f172a;
+      color: #f8fafc;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      padding: 20px 14px 40px;
+    }
+    .topbar {
+      max-width: 960px;
+      width: 100%;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+      background: #1e293b;
+      padding: 14px 20px;
+      border-radius: 18px;
+      border: 1px solid #334155;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-icon {
+      width: 42px; height: 42px; border-radius: 50%;
+      background: #1d4ed8; color: #fff; font-weight: 800; font-size: 13px;
+      display: flex; align-items: center; justify-content: center; text-align: center; line-height: 1.05;
+    }
+    .brand h1 { margin: 0; font-size: 17px; }
+    .brand p { margin: 2px 0 0; font-size: 12px; color: #94a3b8; }
+    select, textarea, button { font-family: inherit; }
+    .lang-box { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+    .lang-box select {
+      background: #0f172a; color: #fff; border: 1px solid #475569;
+      padding: 8px 12px; border-radius: 12px; font-weight: 600;
+    }
+    .layout {
+      max-width: 960px;
+      width: 100%;
+      display: grid;
+      grid-template-columns: 375px 1fr;
+      gap: 22px;
+      align-items: start;
+    }
+    @media (max-width: 820px) {
+      .layout { grid-template-columns: 1fr; justify-items: center; }
+    }
+    /* Teléfono simulado */
+    .phone {
+      width: 375px;
+      height: 730px;
+      background: #020617;
+      border-radius: 42px;
+      border: 6px solid #334155;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 25px 60px rgba(0,0,0,0.55);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+    .video-bg {
+      position: absolute; inset: 0;
+      background: radial-gradient(circle at 30% 25%, #1e3a8a 0%, #090d16 75%);
+      z-index: 0;
+    }
+    .phone-header {
+      position: relative; z-index: 2;
+      padding: 18px 16px 8px;
+      display: flex; justify-content: space-between; align-items: center;
+      font-size: 12px; color: #cbd5e1;
+    }
+    .platform-pill {
+      background: rgba(15, 23, 42, 0.75);
+      border: 1px solid rgba(255,255,255,0.18);
+      padding: 5px 12px; border-radius: 999px; font-weight: 700;
+    }
+    /* Píldora superior de carga (Paso 2 del prototipo) */
+    .loading-pill {
+      position: absolute; top: 56px; left: 16px; right: 16px; z-index: 15;
+      background: rgba(17, 24, 39, 0.94);
+      border: 1px solid #3b82f6;
+      color: #fff;
+      padding: 11px 14px;
+      border-radius: 20px;
+      display: none;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.4);
+    }
+    .spinner {
+      width: 18px; height: 18px; border: 2.5px solid #3b82f6;
+      border-top-color: transparent; border-radius: 50%;
+      animation: spin 0.8s linear infinite; flex-shrink: 0;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Burbuja flotante */
+    .floating-bubble {
+      position: absolute; right: 14px; top: 150px; z-index: 12;
+      width: 56px; height: 56px; border-radius: 50%;
+      background: #1d4ed8; color: #fff; border: 2.5px solid #fff;
+      font-weight: 800; font-size: 13px; line-height: 1.1;
+      cursor: pointer;
+      box-shadow: 0 8px 20px rgba(29, 78, 216, 0.65);
+      transition: transform 0.15s;
+    }
+    .floating-bubble:hover { transform: scale(1.07); }
+
+    /* Subtítulos simulados en video */
+    .video-stage {
+      position: relative; z-index: 2;
+      padding: 0 68px 22px 18px;
+      margin-top: auto;
+    }
+    .subtitle-box {
+      background: rgba(0,0,0,0.68);
+      border-left: 3px solid #3b82f6;
+      padding: 10px 12px;
+      border-radius: 10px;
+      font-size: 14px;
+      line-height: 1.4;
+      color: #fff;
+      margin-bottom: 10px;
+    }
+    .creator-meta { font-size: 12px; color: #cbd5e1; }
+    .ai-badge-tag {
+      display: inline-block; margin-top: 6px;
+      background: rgba(239, 68, 68, 0.22); color: #fca5a5;
+      border: 1px solid rgba(239, 68, 68, 0.45);
+      padding: 2px 8px; border-radius: 8px; font-size: 11px;
+    }
+
+    /* Tarjeta inferior blanca 2x2 (Paso 3 del prototipo) */
+    .bottom-sheet {
+      position: absolute; left: 0; right: 0; bottom: 0; z-index: 20;
+      background: #ffffff; color: #0f172a;
+      border-radius: 26px 26px 0 0;
+      padding: 16px 16px 18px;
+      box-shadow: 0 -10px 30px rgba(0,0,0,0.45);
+      display: none;
+      max-height: 86%;
+      overflow-y: auto;
+    }
+    .sheet-header { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+    .sheet-check {
+      width: 34px; height: 34px; border-radius: 50%;
+      background: #1d4ed8; color: #fff; font-weight: 800;
+      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    }
+    .sheet-title-wrap { flex: 1; }
+    .sheet-title-wrap h3 { margin: 0; font-size: 15px; color: #0f172a; }
+    .sheet-title-wrap p { margin: 1px 0 0; font-size: 11px; color: #64748b; }
+    .close-x {
+      background: none; border: none; font-size: 18px; color: #64748b;
+      cursor: pointer; font-weight: 700; padding: 4px 8px;
+    }
+    .captured-bar {
+      background: #f1f5f9; color: #334155;
+      font-size: 11px; padding: 8px 10px; border-radius: 10px;
+      margin-bottom: 10px;
+    }
+    .grid-2x2 {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 10px;
+    }
+    .quad-card {
+      background: #f8fafc; border: 1.5px solid #e2e8f0;
+      border-radius: 14px; padding: 10px 8px; text-align: center;
+      cursor: pointer; transition: all 0.15s;
+      display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .quad-card:hover, .quad-card.active {
+      background: #eff6ff; border-color: #2563eb;
+    }
+    .quad-card.source-card { background: #fffbeb; }
+    .quad-title { font-size: 11.5px; font-weight: 700; color: #0f172a; margin-bottom: 4px; }
+    .quad-body { font-size: 10.5px; color: #475569; line-height: 1.3; margin-bottom: 7px; }
+    .quad-pill {
+      display: inline-block; font-size: 10px; font-weight: 700;
+      padding: 3px 8px; border-radius: 999px; margin: 0 auto;
+    }
+    .detail-drawer {
+      background: #eff6ff; border: 1.5px solid #2563eb;
+      border-radius: 12px; padding: 10px 12px; margin-bottom: 10px;
+      display: none; text-align: left;
+    }
+    .detail-drawer h4 { margin: 0 0 5px; font-size: 12px; color: #1e3a8a; }
+    .detail-drawer p { margin: 0; font-size: 11px; color: #1e293b; white-space: pre-line; line-height: 1.4; }
+    .sheet-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .btn-primary {
+      background: #1d4ed8; color: #fff; border: none;
+      padding: 10px; border-radius: 12px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+    .btn-secondary {
+      background: #f8fafc; color: #1e293b; border: 1px solid #cbd5e1;
+      padding: 10px; border-radius: 12px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+
+    /* Panel de control para la demo en vivo */
+    .control-panel {
+      background: #1e293b; border: 1px solid #334155;
+      border-radius: 22px; padding: 22px; width: 100%;
+    }
+    .control-panel h2 { margin: 0 0 8px; font-size: 17px; }
+    .control-panel p { margin: 0 0 14px; font-size: 13px; color: #94a3b8; line-height: 1.45; }
+    .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+    .preset-btn {
+      background: #0f172a; color: #e2e8f0; border: 1px solid #475569;
+      padding: 7px 12px; border-radius: 10px; font-size: 12px; cursor: pointer; font-weight: 600;
+    }
+    .preset-btn:hover { border-color: #3b82f6; color: #fff; }
+    textarea {
+      width: 100%; min-height: 92px; background: #0f172a; color: #fff;
+      border: 1px solid #475569; border-radius: 12px; padding: 12px;
+      font-size: 13px; margin-bottom: 12px; resize: vertical;
+    }
+    .run-demo-btn {
+      width: 100%; background: #2563eb; color: #fff; border: none;
+      padding: 12px; border-radius: 12px; font-size: 14px; font-weight: 700; cursor: pointer;
+    }
+    .run-demo-btn:hover { background: #1d4ed8; }
+  </style>
+</head>
+<body>
+
+  <div class="topbar">
+    <div class="brand">
+      <div class="brand-icon">A文<br>✓</div>
+      <div>
+        <h1>Contexto Real — Demo Web</h1>
+        <p>Verificación multimodal de traducciones, jergas y voz IA</p>
+      </div>
+    </div>
+    <div class="lang-box">
+      <label for="targetLang">🌐 Mi idioma:</label>
+      <select id="targetLang">
+        <option value="ES">🇪🇸 Español (LatAm)</option>
+        <option value="PT">🇧🇷 Português (Brasil)</option>
+        <option value="EN">🇺🇸 English (US)</option>
+        <option value="FR">🇫🇷 Français</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="layout">
+    <!-- SIMULADOR MÓVIL -->
+    <div class="phone">
+      <div class="video-bg"></div>
+
+      <div class="phone-header">
+        <span class="platform-pill" id="platformBadge">TikTok · Para ti</span>
+        <span>02:36 · 5G</span>
+      </div>
+
+      <div class="loading-pill" id="loadingPill">
+        <div class="spinner"></div>
+        <span>Analizando audio original, subtítulos y fuente...</span>
+      </div>
+
+      <button class="floating-bubble" id="bubbleBtn" title="Toca para verificar">A文<br>✓</button>
+
+      <div class="video-stage">
+        <div class="subtitle-box" id="videoSubtitle">
+          "Breaking: They literally banned this technology overnight, no cap! That's wild."
+        </div>
+        <div class="creator-meta" id="videoMeta">@global_news_clip · #breaking #tech</div>
+        <div class="ai-badge-tag" id="videoTag">Audio: Pista directa</div>
+      </div>
+
+      <!-- TARJETA DESPLEGABLE 2x2 -->
+      <div class="bottom-sheet" id="bottomSheet">
+        <div class="sheet-header">
+          <div class="sheet-check">✓</div>
+          <div class="sheet-title-wrap">
+            <h3>Contexto Real</h3>
+            <p id="sheetSub">Toca cualquier bloque para ampliar el detalle</p>
+          </div>
+          <button class="close-x" id="closeX">✕</button>
+        </div>
+
+        <div class="captured-bar" id="capturedBar"></div>
+
+        <div class="grid-2x2">
+          <div class="quad-card" data-idx="0" id="q0"></div>
+          <div class="quad-card" data-idx="1" id="q1"></div>
+          <div class="quad-card" data-idx="2" id="q2"></div>
+          <div class="quad-card source-card" data-idx="3" id="q3"></div>
+        </div>
+
+        <div class="detail-drawer" id="detailDrawer">
+          <h4 id="detailTitle"></h4>
+          <p id="detailBody"></p>
+        </div>
+
+        <div class="sheet-actions">
+          <button class="btn-primary" id="btnSource">Ver fuente original</button>
+          <button class="btn-secondary" id="btnClose">Entendido / Cerrar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- PANEL DE PRUEBA EN VIVO PARA EL PROFESOR -->
+    <div class="control-panel">
+      <h2>Prueba en vivo (Simulador Multiplataforma)</h2>
+      <p>
+        Selecciona un caso de prueba o escribe cualquier subtítulo/noticia abajo. Luego toca el
+        <strong>botón flotante azul (A文 ✓)</strong> en el teléfono para ver la tarjeta desplegable y toca cada cuadrante para ampliar los detalles.
+      </p>
+
+      <div class="presets">
+        <button class="preset-btn" onclick="loadPreset('en_slang')">1. TikTok EN con jergas y sesgo</button>
+        <button class="preset-btn" onclick="loadPreset('ai_voice')">2. YouTube Shorts con Voz IA</button>
+        <button class="preset-btn" onclick="loadPreset('pt_news')">3. IG Reels en Português (BR)</button>
+        <button class="preset-btn" onclick="loadPreset('verified_es')">4. X (Twitter) Noticia fiel</button>
+      </div>
+
+      <textarea id="customInput">"Breaking: They literally banned this technology overnight, no cap! That's wild."</textarea>
+      <button class="run-demo-btn" onclick="runAnalysis()">▶ Analizar con burbuja Contexto Real</button>
+    </div>
+  </div>
+
+  <script>
+    const presets = {
+      en_slang: {
+        platform: "TikTok · Para ti",
+        meta: "@global_news_clip · #breaking #tech",
+        tag: "Audio: Pista directa",
+        text: "\"Breaking: They literally banned this technology overnight, no cap! That's wild.\""
+      },
+      ai_voice: {
+        platform: "YouTube Shorts",
+        meta: "@finance_daily · Etiquetado como generado por IA · ElevenLabs TTS",
+        tag: "⚠ Etiqueta: Generado por IA / Auto-dubbed",
+        text: "\"Urgente: El banco central congelará todas las cuentas mañana mismo generado por ia voiceover.\""
+      },
+      pt_news: {
+        platform: "Instagram Reels",
+        meta: "@brasil_agora · #economia #noticias",
+        tag: "Audio: Voz original (PT-BR)",
+        text: "\"Cara, tipo assim, o governo anunciou novas regras para o PIX hoje em Brasília, beleza?\""
+      },
+      verified_es: {
+        platform: "X (Twitter) · Video",
+        meta: "@ciencia_hoy · Reporte oficial",
+        tag: "Audio: Entrevista original",
+        text: "\"La agencia espacial confirmó el lanzamiento de la misión lunar tras superar las pruebas técnicas.\""
+      }
+    };
+
+    let currentQuadrants = [];
+    let currentSearchUrl = "https://news.google.com";
+    let activeQuad = -1;
+
+    function loadPreset(key) {
+      const p = presets[key];
+      document.getElementById("platformBadge").textContent = p.platform;
+      document.getElementById("videoMeta").textContent = p.meta;
+      document.getElementById("videoTag").textContent = p.tag;
+      document.getElementById("customInput").value = p.text;
+      document.getElementById("videoSubtitle").textContent = p.text;
+      runAnalysis();
+    }
+
+    function detectLang(text) {
+      const t = " " + text.toLowerCase() + " ";
+      const en = [" the ", " and ", " they ", " this ", " that ", " with ", " breaking ", " banned ", " wild "].filter(w => t.includes(w)).length;
+      const pt = [" não ", " com ", " para ", " uma ", " cara ", " tipo assim ", " beleza ", " hoje ", " regras "].filter(w => t.includes(w)).length;
+      const fr = [" les ", " des ", " dans ", " est ", " avec ", " pour ", " pas "].filter(w => t.includes(w)).length;
+      if (en >= pt && en >= fr && en > 0) return { code: "EN", name: "Inglés", hl: "en-US" };
+      if (pt > en && pt >= fr && pt > 0) return { code: "PT", name: "Portugués", hl: "pt-BR" };
+      if (fr > en && fr > pt && fr > 0) return { code: "FR", name: "Francés", hl: "fr" };
+      return { code: "ES", name: "Español", hl: "es-419" };
+    }
+
+    function runAnalysis() {
+      const raw = document.getElementById("customInput").value.trim() || document.getElementById("videoSubtitle").textContent;
+      document.getElementById("videoSubtitle").textContent = raw;
+      const meta = document.getElementById("videoMeta").textContent + " " + document.getElementById("videoTag").textContent;
+      const fullLower = (" " + raw + " " + meta + " ").toLowerCase();
+      const targetLang = document.getElementById("targetLang").value;
+      const srcLang = detectLang(raw);
+
+      document.getElementById("bottomSheet").style.display = "none";
+      document.getElementById("loadingPill").style.display = "flex";
+      activeQuad = -1;
+      document.getElementById("detailDrawer").style.display = "none";
+
+      setTimeout(() => {
+        document.getElementById("loadingPill").style.display = "none";
+
+        const distortions = ["breaking", "urgente", "banned", "congelará", "shocking", "ocultaron"];
+        const foundDist = distortions.filter(w => fullLower.includes(w));
+        const hasDist = foundDist.length > 0;
+
+        const aiTags = ["generado por ia", "ai", "elevenlabs", "tts", "voiceover", "auto-dubbed", "doblaje"];
+        const foundAi = aiTags.filter(w => fullLower.includes(w));
+        const hasAi = foundAi.length > 0;
+
+        const slangDict = [
+          { re: /\bno cap\b/, expr: "No cap (EN)", lit: "Sin gorra", real: "En serio / sin mentir / totalmente cierto." },
+          { re: /\bwild\b/, expr: "That's wild (EN)", lit: "Eso es salvaje", real: "Es increíble, absurdo o fuera de control." },
+          { re: /\bliterally\b/, expr: "Literally (EN)", lit: "Literalmente", real: "Énfasis retórico ('de verdad'), no literal." },
+          { re: /\bcara\b/, expr: "Cara (PT)", lit: "Rostro", real: "Vocativo coloquial brasileño ('amigo / tío')." },
+          { re: /\btipo assim\b/, expr: "Tipo assim (PT)", lit: "Tipo así", real: "Muletilla coloquial ('o sea / por ejemplo')." },
+          { re: /\bbeleza\b/, expr: "Beleza (PT)", lit: "Belleza", real: "Expresión informal para 'todo bien / de acuerdo'." }
+        ];
+        const foundSlangs = slangDict.filter(s => s.re.test(fullLower));
+
+        const fidelityPct = hasDist ? 38 : (srcLang.code !== targetLang ? 89 : 94);
+
+        currentQuadrants = [
+          {
+            title: `⚖️ Fidelidad (${fidelityPct}%)`,
+            body: hasDist ? `Hipérbole detectada (${fidelityPct}%).` : `Coherente con los hechos (${fidelityPct}%).`,
+            pill: hasDist ? `⚠ ${fidelityPct}% · Tergiversado` : `✓ ${fidelityPct}% · Fiel (${srcLang.code}→${targetLang})`,
+            pillBg: hasDist ? "#fee2e2" : "#dcfce7",
+            pillColor: hasDist ? "#dc2626" : "#15803d",
+            dTitle: `⚖️ Desglose de Fidelidad: ${fidelityPct}%`,
+            dBody: `• Idioma detectado: ${srcLang.name} (${srcLang.code}) → Destino: ${targetLang}\n• Términos de alarma: ${foundDist.length ? foundDist.join(", ") : "Ninguno"}\n• Conclusión: ${hasDist ? "El clip exagera el alcance real del evento para generar impacto viral." : "El mensaje conserva el sentido original sin omisiones graves."}`
+          },
+          {
+            title: "💬 Matices y jerga",
+            body: foundSlangs.length ? `"${foundSlangs[0].expr}": ${foundSlangs[0].real.slice(0, 32)}...` : "Toca para ver análisis contextual.",
+            pill: foundSlangs.length ? `${foundSlangs.length} modismo(s) · Ver ▾` : `${srcLang.code}→${targetLang} · Ampliar ▾`,
+            pillBg: foundSlangs.length ? "#fef3c7" : "#e2e8f0",
+            pillColor: foundSlangs.length ? "#b45309" : "#475569",
+            dTitle: "💬 Extracción de Jergas y Contexto Cultural",
+            dBody: foundSlangs.length
+              ? foundSlangs.map(s => `• "${s.expr}"\n  ✗ Traducción literal: ${s.lit}\n  ✓ Significado real: ${s.real}`).join("\n\n")
+              : `• Idioma: ${srcLang.name}\n• No se detectaron modismos ambiguos; la traducción directa conserva el significado.`
+          },
+          {
+            title: "🎙️ Autenticidad de voz",
+            body: hasAi ? "Señales de síntesis IA / TTS." : "Voz humana sin marcas de IA.",
+            pill: hasAi ? "🤖 Voz IA (88%) · Ver ▾" : "✓ Natural (92%) · Ver ▾",
+            pillBg: hasAi ? "#fee2e2" : "#dcfce7",
+            pillColor: hasAi ? "#dc2626" : "#15803d",
+            dTitle: "🎙️ Análisis de Pista de Voz e IA",
+            dBody: hasAi
+              ? `• Resultado: Alta probabilidad de Voz Sintética / TTS (88%)\n• Indicios: ${foundAi.join(", ")}\n• Alerta: Las voces clonadas o dobladas automáticamente pueden alterar la intención del hablante.`
+              : "• Resultado: Pista de voz estándar (92% confianza)\n• No se detectaron etiquetas de síntesis TTS ni doblaje artificial en los metadatos."
+          },
+          {
+            title: `🔗 Fuente primaria (${targetLang})`,
+            body: "Contrastar en Google News",
+            pill: "Ver enlace ↗",
+            pillBg: "#dbeafe",
+            pillColor: "#1d4ed8",
+            dTitle: `🔗 Contraste en Medios (${targetLang})`,
+            dBody: `Búsqueda preparada en medios verificados para:\n${raw}\n\nToca el botón azul "Ver fuente original" abajo para abrir los resultados.`
+          }
+        ];
+
+        const queryWords = raw.replace(/["“”]/g, "").split(/\s+/).slice(0, 6).join(" ");
+        currentSearchUrl = `https://news.google.com/search?q=${encodeURIComponent(queryWords)}&hl=${targetLang.toLowerCase()}`;
+
+        document.getElementById("capturedBar").textContent = `[${srcLang.code} → ${targetLang}] ${raw.slice(0, 88)}`;
+
+        currentQuadrants.forEach((q, idx) => {
+          const el = document.getElementById("q" + idx);
+          el.classList.remove("active");
+          el.innerHTML = `
+            <div class="quad-title">${q.title}</div>
+            <div class="quad-body">${q.body}</div>
+            <span class="quad-pill" style="background:${q.pillBg};color:${q.pillColor}">${q.pill}</span>
+          `;
+        });
+
+        document.getElementById("bottomSheet").style.display = "block";
+      }, 650);
+    }
+
+    document.querySelectorAll(".quad-card").forEach(card => {
+      card.addEventListener("click", () => {
+        const idx = Number(card.dataset.idx);
+        const drawer = document.getElementById("detailDrawer");
+        document.querySelectorAll(".quad-card").forEach(c => c.classList.remove("active"));
+
+        if (activeQuad === idx) {
+          activeQuad = -1;
+          drawer.style.display = "none";
+          return;
+        }
+        activeQuad = idx;
+        card.classList.add("active");
+        const data = currentQuadrants[idx];
+        document.getElementById("detailTitle").textContent = data.dTitle;
+        document.getElementById("detailBody").textContent = data.dBody;
+        drawer.style.display = "block";
+      });
+    });
+
+    document.getElementById("bubbleBtn").addEventListener("click", () => {
+      const sheet = document.getElementById("bottomSheet");
+      if (sheet.style.display === "block") {
+        sheet.style.display = "none";
+      } else {
+        runAnalysis();
+      }
+    });
+
+    document.getElementById("closeX").addEventListener("click", () => {
+      document.getElementById("bottomSheet").style.display = "none";
+    });
+    document.getElementById("btnClose").addEventListener("click", () => {
+      document.getElementById("bottomSheet").style.display = "none";
+    });
+    document.getElementById("btnSource").addEventListener("click", () => {
+      window.open(currentSearchUrl, "_blank");
+    });
+  </script>
+</body>
+</html>
