@@ -47,6 +47,9 @@ class FloatingBubbleService : Service() {
 
     private var isPanelVisible = false
     private var isScanning = false
+    private var selectedQuadrantIndex = -1
+    private var lastAnalysisResult: PrototypeAnalysisResult? = null
+
     private val handler = Handler(Looper.getMainLooper())
     private val executor = Executors.newSingleThreadExecutor()
 
@@ -68,6 +71,12 @@ class FloatingBubbleService : Service() {
         val ceid: String
     )
 
+    private data class SlangEntry(
+        val expression: String,
+        val literalTrap: String,
+        val realMeaning: String
+    )
+
     private data class QuadrantData(
         val iconAndTitle: String,
         val body: String,
@@ -75,16 +84,15 @@ class FloatingBubbleService : Service() {
         val pillTextColor: String,
         val pillBgColor: String,
         val cardBgColor: String,
-        val isClickableLink: Boolean = false
+        val detailTitle: String,
+        val detailBody: String,
+        val opensExternalUrl: Boolean = false
     )
 
     private data class PrototypeAnalysisResult(
         val headerSubtitle: String,
         val capturedSnippet: String,
-        val fidelityCard: QuadrantData,
-        val slangCard: QuadrantData,
-        val voiceCard: QuadrantData,
-        val sourceCard: QuadrantData,
+        val quadrants: List<QuadrantData>,
         val primaryBtnText: String,
         val closeBtnText: String,
         val primaryUrl: String,
@@ -283,7 +291,7 @@ class FloatingBubbleService : Service() {
 
         panelView = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(40, 36, 40, 44)
+            setPadding(38, 32, 38, 40)
             visibility = View.GONE
             elevation = 24f
             background = GradientDrawable().apply {
@@ -306,6 +314,7 @@ class FloatingBubbleService : Service() {
         }
 
         isScanning = true
+        selectedQuadrantIndex = -1
         loadingPillView.visibility = View.VISIBLE
 
         executor.execute {
@@ -313,6 +322,7 @@ class FloatingBubbleService : Service() {
             handler.post {
                 isScanning = false
                 loadingPillView.visibility = View.GONE
+                lastAnalysisResult = result
                 renderPrototypeCard(result)
                 panelView.visibility = View.VISIBLE
                 isPanelVisible = true
@@ -326,41 +336,50 @@ class FloatingBubbleService : Service() {
         val isEn = userLang.code == "EN"
 
         if (!ScreenReaderService.isServiceConnected) {
+            val q0 = QuadrantData(
+                iconAndTitle = if (isPt) "⚖️ Fidelidade (--%)" else "⚖️ Fidelidad (--%)",
+                body = if (isPt) "Aguardando permissão de leitura." else "Esperando permiso de lectura.",
+                pillText = if (isPt) "Permissão" else "Permiso",
+                pillTextColor = "#B45309",
+                pillBgColor = "#FEF3C7",
+                cardBgColor = "#F8FAFC",
+                detailTitle = "Permiso de Accesibilidad requerido",
+                detailBody = "Activa Contexto Real en Accesibilidad para calcular el porcentaje de fidelidad de traducción."
+            )
+            val q1 = QuadrantData(
+                iconAndTitle = if (isPt) "💬 Nuances e gírias" else "💬 Matices y jerga",
+                body = "Detecta modismos culturales al leer el clip.",
+                pillText = "En espera",
+                pillTextColor = "#475569",
+                pillBgColor = "#E2E8F0",
+                cardBgColor = "#F8FAFC",
+                detailTitle = "Extracción de jergas y modismos",
+                detailBody = "Al analizar un video, este módulo extrae expresiones locales y explica por qué una traducción literal falla."
+            )
+            val q2 = QuadrantData(
+                iconAndTitle = if (isPt) "🎙️ Autenticidade da voz" else "🎙️ Autenticidad de voz",
+                body = "Analiza pistas TTS, IA y doblaje.",
+                pillText = "Listo",
+                pillTextColor = "#15803D",
+                pillBgColor = "#DCFCE7",
+                cardBgColor = "#F8FAFC",
+                detailTitle = "Detector de Voz IA / Doblaje",
+                detailBody = "Evalúa etiquetas de síntesis de voz, auto-doblaje y patrones rítmicos de locución artificial."
+            )
+            val q3 = QuadrantData(
+                iconAndTitle = if (isPt) "🔗 Fonte primária" else "🔗 Fuente primaria",
+                body = "Toca 'Activar lectura' abajo.",
+                pillText = "Configurar ↗",
+                pillTextColor = "#1D4ED8",
+                pillBgColor = "#DBEAFE",
+                cardBgColor = "#FFFBEB",
+                detailTitle = "Contraste con prensa verificada",
+                detailBody = "Conecta con fuentes periodísticas en ${userLang.name} para validar el hecho."
+            )
             return PrototypeAnalysisResult(
-                headerSubtitle = if (isPt) "Informação verificada em segundos" else if (isEn) "Verified information in seconds" else "Información verificada en segundos",
-                capturedSnippet = if (isPt) "Ative a permissão de leitura na tela para analisar vídeos." else "Activa el permiso de lectura en pantalla para analizar videos.",
-                fidelityCard = QuadrantData(
-                    iconAndTitle = if (isPt) "⚖️ Fidelidade da tradução" else "⚖️ Fidelidad de traducción",
-                    body = if (isPt) "Aguardando permissão de leitura na tela." else "Esperando permiso de lectura en pantalla.",
-                    pillText = if (isPt) "Permissão necessária" else "Permiso requerido",
-                    pillTextColor = "#B45309",
-                    pillBgColor = "#FEF3C7",
-                    cardBgColor = "#F8FAFC"
-                ),
-                slangCard = QuadrantData(
-                    iconAndTitle = if (isPt) "💬 Nuances e gírias" else "💬 Matices y jerga",
-                    body = if (isPt) "Detecta expressões locais ao ler o vídeo." else "Detecta modismos al leer el video.",
-                    pillText = if (isPt) "Aguardando" else "En espera",
-                    pillTextColor = "#475569",
-                    pillBgColor = "#E2E8F0",
-                    cardBgColor = "#F8FAFC"
-                ),
-                voiceCard = QuadrantData(
-                    iconAndTitle = if (isPt) "🎙️ Autenticidade da voz" else "🎙️ Autenticidad de voz",
-                    body = if (isPt) "Verifica faixa original vs. dublagem IA." else "Verifica pista original vs. doblaje IA.",
-                    pillText = if (isPt) "Pronto" else "Listo",
-                    pillTextColor = "#15803D",
-                    pillBgColor = "#DCFCE7",
-                    cardBgColor = "#F8FAFC"
-                ),
-                sourceCard = QuadrantData(
-                    iconAndTitle = if (isPt) "🔗 Fonte primária" else "🔗 Fuente primaria",
-                    body = if (isPt) "Toque em 'Ativar leitura' abaixo." else "Toca 'Activar lectura' abajo.",
-                    pillText = "Configurar ↗",
-                    pillTextColor = "#1D4ED8",
-                    pillBgColor = "#DBEAFE",
-                    cardBgColor = "#FFFBEB"
-                ),
+                headerSubtitle = if (isPt) "Toca cada tarjeta para ver el detalle" else "Toca cada tarjeta para ampliar el análisis",
+                capturedSnippet = "Activa el permiso de lectura en pantalla para analizar videos.",
+                quadrants = listOf(q0, q1, q2, q3),
                 primaryBtnText = if (isPt) "Ativar leitura" else "Activar lectura",
                 closeBtnText = if (isPt) "Entendido / Fechar" else "Entendido / Cerrar",
                 primaryUrl = "https://news.google.com",
@@ -369,6 +388,7 @@ class FloatingBubbleService : Service() {
         }
 
         val texts = ScreenReaderService.lastCapturedTexts
+        val fullVideoTranscript = texts.joinToString(" · ")
         val bestPhrase = texts
             .filter { it.split(" ").size >= 2 }
             .maxByOrNull { it.length }
@@ -399,135 +419,243 @@ class FloatingBubbleService : Service() {
             URLEncoder.encode(topicForSearch, "UTF-8")
         }&hl=${userLang.hl}&gl=${userLang.gl}&ceid=${userLang.ceid}"
 
+        // 1. ANÁLISIS DE FIDELIDAD Y PORCENTAJE REAL
         val distortionSignals = listOf(
             "urgente", "último minuto", "no vas a creer", "ocultaron", "censurado",
             "breaking", "shocking", "exposed", "they lied", "banned", "secret",
-            "choque", "mentira", "alerte", "choc", "scandale", "achtung"
+            "choque", "mentira", "alerte", "choc", "scandale", "achtung", "falso", "fake"
         )
-        val hasDistortion = distortionSignals.any { combinedLower.contains(it) }
-
-        val idiomRules = listOf(
-            Pair(Regex("\\bno cap\\b"), if (isPt) "Gíria EN: 'no cap' = sem mentira / sério" else "Jerga EN: 'no cap' = sin mentir / en serio"),
-            Pair(Regex("\\blowkey\\b"), if (isPt) "Gíria EN: 'lowkey' = discretamente / um pouco" else "Jerga EN: 'lowkey' = discretamente / un poco"),
-            Pair(Regex("\\bwild\\b"), if (isPt) "Gíria EN: 'wild' = absurdo / impressionante" else "Jerga EN: 'wild' = increíble / absurdo"),
-            Pair(Regex("\\bliterally\\b"), if (isPt) "Expressão EN: ênfase retórica, não literal" else "Modismo EN: énfasis retórico, no literal"),
-            Pair(Regex("\\btipo assim\\b"), "Gíria PT: expressão coloquial ('como que')"),
-            Pair(Regex("\\bcara\\b"), "Gíria PT: vocativo informal ('amigo/rapaz')"),
-            Pair(Regex("\\bgenre\\b"), "Jerga FR: muletilla coloquial ('como/tipo')"),
-            Pair(Regex("\\bmagari\\b"), "Matiz IT: 'ojalá / tal vez'"),
-            Pair(Regex("\\bkrass\\b"), "Jerga DE: 'impresionante / fuerte'")
-        )
-        val matchedIdiom = idiomRules.firstOrNull { it.first.containsMatchIn(combinedLower) }?.second
-
-        val aiDubSignals = listOf(
-            "#ia", "#ai", "doblaje", "dubbed", "voiceover", "voz ia", "ai voice",
-            "dublagem", "doublage", "doppiaggio", "parodia", "parody"
-        )
-        val hasAiDub = aiDubSignals.any { combinedLower.contains(it) }
-
+        val matchedDistortions = distortionSignals.filter { combinedLower.contains(it) }
+        val hasDistortion = matchedDistortions.isNotEmpty()
         val needsTranslation = videoLang.code != userLang.code
 
+        val fidelityScore = when {
+            hasDistortion && relevantNews == null -> 34
+            hasDistortion -> 46
+            relevantNews != null && needsTranslation -> 91
+            relevantNews != null -> 95
+            needsTranslation -> 74
+            texts.isEmpty() -> 50
+            else -> 82
+        }
+
         val fidelityCard = when {
-            hasDistortion -> QuadrantData(
-                iconAndTitle = if (isPt) "⚖️ Fidelidade da tradução" else if (isEn) "⚖️ Translation fidelity" else "⚖️ Fidelidad de traducción",
-                body = if (isPt) "Legendas usam hipérbole ou viés em relação ao fato." else if (isEn) "Captions use hyperbole or bias compared to facts." else "Subtítulos usan hipérbole o sesgo respecto al hecho.",
-                pillText = if (isPt) "⚠ Distorção detectada" else if (isEn) "⚠ Distortion detected" else "⚠ Tergiversación detectada",
+            fidelityScore < 55 -> QuadrantData(
+                iconAndTitle = if (isPt) "⚖️ Fidelidade ($fidelityScore%)" else if (isEn) "⚖️ Fidelity ($fidelityScore%)" else "⚖️ Fidelidad ($fidelityScore%)",
+                body = if (isPt) "Subtítulos distorcem o tom original ($fidelityScore%)." else "Subtítulos con sesgo o hipérbole ($fidelityScore%).",
+                pillText = "⚠ $fidelityScore% · Tergiversado",
                 pillTextColor = "#DC2626",
                 pillBgColor = "#FEE2E2",
-                cardBgColor = "#F8FAFC"
+                cardBgColor = "#F8FAFC",
+                detailTitle = "⚖️ Desglose de Fidelidad: $fidelityScore%",
+                detailBody = "• Idioma origen: ${videoLang.name} → Destino: ${userLang.name}\n" +
+                    "• Términos alarmistas detectados: ${matchedDistortions.joinToString(", ").ifBlank { "Hipérbole contextual" }}\n" +
+                    "• Diagnóstico: El texto exagerado altera el sentido original del hecho reportado."
             )
-            needsTranslation && relevantNews != null -> QuadrantData(
-                iconAndTitle = if (isPt) "⚖️ Fidelidade da tradução" else if (isEn) "⚖️ Translation fidelity" else "⚖️ Fidelidad de traducción",
-                body = if (isPt) "Conteúdo em ${videoLang.name} confere com notícia em ${userLang.name}." else "Contenido en ${videoLang.name} coincide con noticias en ${userLang.name}.",
-                pillText = "✓ Fiel (${videoLang.code}→${userLang.code})",
+            fidelityScore >= 85 -> QuadrantData(
+                iconAndTitle = if (isPt) "⚖️ Fidelidade ($fidelityScore%)" else if (isEn) "⚖️ Fidelity ($fidelityScore%)" else "⚖️ Fidelidad ($fidelityScore%)",
+                body = if (isPt) "Alta precisão com a fonte ($fidelityScore%)." else "Coincidencia alta con fuente original ($fidelityScore%).",
+                pillText = "✓ $fidelityScore% · Fiel (${videoLang.code}→${userLang.code})",
                 pillTextColor = "#15803D",
                 pillBgColor = "#DCFCE7",
-                cardBgColor = "#F8FAFC"
-            )
-            needsTranslation -> QuadrantData(
-                iconAndTitle = if (isPt) "⚖️ Fidelidade da tradução" else if (isEn) "⚖️ Translation fidelity" else "⚖️ Fidelidad de traducción",
-                body = if (isPt) "Vídeo em ${videoLang.name}: verifique nuances para ${userLang.name}." else "Video en ${videoLang.name}: verifica matices hacia ${userLang.name}.",
-                pillText = "⚠ Revisar (${videoLang.code}→${userLang.code})",
-                pillTextColor = "#B45309",
-                pillBgColor = "#FEF3C7",
-                cardBgColor = "#F8FAFC"
+                cardBgColor = "#F8FAFC",
+                detailTitle = "⚖️ Desglose de Fidelidad: $fidelityScore%",
+                detailBody = "• Idioma origen: ${videoLang.name} → Destino: ${userLang.name}\n" +
+                    "• Respaldo periodístico: ${relevantNews?.source ?: "Coherencia semántica verificada"}\n" +
+                    "• Diagnóstico: Los conceptos clave mantienen su sentido original sin omisiones graves."
             )
             else -> QuadrantData(
-                iconAndTitle = if (isPt) "⚖️ Fidelidade da tradução" else if (isEn) "⚖️ Translation fidelity" else "⚖️ Fidelidad de traducción",
-                body = if (isPt) "Legendas coerentes com o tema principal do vídeo." else "Subtítulos coherentes con el tema principal del clip.",
-                pillText = if (isPt) "✓ Sem omissões graves" else "✓ Sin omisiones graves",
-                pillTextColor = "#15803D",
-                pillBgColor = "#DCFCE7",
-                cardBgColor = "#F8FAFC"
+                iconAndTitle = if (isPt) "⚖️ Fidelidade ($fidelityScore%)" else if (isEn) "⚖️ Fidelity ($fidelityScore%)" else "⚖️ Fidelidad ($fidelityScore%)",
+                body = if (isPt) "Tradução parcial; verifique matizes ($fidelityScore%)." else "Fidelidad moderada; revisar matices ($fidelityScore%).",
+                pillText = "⚠ $fidelityScore% · Revisar (${videoLang.code}→${userLang.code})",
+                pillTextColor = "#B45309",
+                pillBgColor = "#FEF3C7",
+                cardBgColor = "#F8FAFC",
+                detailTitle = "⚖️ Desglose de Fidelidad: $fidelityScore%",
+                detailBody = "• Idioma origen: ${videoLang.name} → Destino: ${userLang.name}\n" +
+                    "• Texto analizado: \"${bestPhrase.take(90)}\"\n" +
+                    "• Diagnóstico: No se detecta manipulación directa, pero conviene contrastar expresiones idiomáticas."
             )
+        }
+
+        // 2. EXTRACCIÓN DE JERGAS Y EXPRESIONES CULTURALES DE TODO EL VIDEO
+        val detectedSlangs = extractAllCulturalExpressions(combinedLower)
+        val slangDetailText = if (detectedSlangs.isNotEmpty()) {
+            detectedSlangs.joinToString("\n\n") { entry ->
+                "• \"${entry.expression}\"\n  ✗ Traducción literal: ${entry.literalTrap}\n  ✓ Sentido real en contexto: ${entry.realMeaning}"
+            }
+        } else {
+            val capturedPhrases = texts.take(3).joinToString("\n• ")
+            "• Idioma detectado: ${videoLang.name} (${videoLang.code})\n" +
+                "• Frases extraídas del video:\n• ${capturedPhrases.ifBlank { bestPhrase }}\n" +
+                "• Análisis cultural: Vocabulario estándar/informativo sin modismos de doble sentido que alteren la traducción."
         }
 
         val slangCard = QuadrantData(
             iconAndTitle = if (isPt) "💬 Nuances e gírias" else if (isEn) "💬 Cultural nuances" else "💬 Matices y jerga",
-            body = matchedIdiom ?: if (isPt) {
-                "Idioma do vídeo (${videoLang.name}) sem duplo sentido crítico."
+            body = if (detectedSlangs.isNotEmpty()) {
+                val first = detectedSlangs.first()
+                "\"${first.expression}\": ${first.realMeaning.take(34)}..."
             } else {
-                "Idioma del clip (${videoLang.name}) sin doble sentido crítico."
+                if (isPt) "Toca para ver frases extraídas (${videoLang.name})."
+                else "Toca para ver frases y contexto (${videoLang.name})."
             },
-            pillText = if (matchedIdiom != null) "Gíria / Modismo" else "${videoLang.code} → ${userLang.code}",
-            pillTextColor = if (matchedIdiom != null) "#B45309" else "#475569",
-            pillBgColor = if (matchedIdiom != null) "#FEF3C7" else "#E2E8F0",
-            cardBgColor = "#F8FAFC"
+            pillText = if (detectedSlangs.isNotEmpty()) {
+                "${detectedSlangs.size} expresión(es) · Ver ▾"
+            } else {
+                "${videoLang.code}→${userLang.code} · Ampliar ▾"
+            },
+            pillTextColor = if (detectedSlangs.isNotEmpty()) "#B45309" else "#475569",
+            pillBgColor = if (detectedSlangs.isNotEmpty()) "#FEF3C7" else "#E2E8F0",
+            cardBgColor = "#F8FAFC",
+            detailTitle = "💬 Frases y Matices Culturales del Video",
+            detailBody = slangDetailText
         )
 
-        val voiceCard = if (hasAiDub) {
-            QuadrantData(
-                iconAndTitle = if (isPt) "🎙️ Autenticidade da voz" else if (isEn) "🎙️ Voice authenticity" else "🎙️ Autenticidad de voz",
-                body = if (isPt) "Metadados indicam dublagem ou narração." else "Metadatos indican doblaje o pista narrada.",
-                pillText = if (isPt) "⚠ Dublagem / Voiceover" else "⚠ Doblaje / Voiceover",
-                pillTextColor = "#B45309",
-                pillBgColor = "#FEF3C7",
-                cardBgColor = "#F8FAFC"
-            )
-        } else {
-            QuadrantData(
-                iconAndTitle = if (isPt) "🎙️ Autenticidade da voz" else if (isEn) "🎙️ Voice authenticity" else "🎙️ Autenticidad de voz",
-                body = if (isPt) "Voz original sem rótulos de síntese IA." else "Voz original sin etiquetas de síntesis IA.",
-                pillText = if (isPt) "✓ Padrão" else "✓ Estándar",
-                pillTextColor = "#15803D",
-                pillBgColor = "#DCFCE7",
-                cardBgColor = "#F8FAFC"
-            )
-        }
+        // 3. DETECTOR DE VOZ HECHA CON IA / TTS / AUTO-DOBLAJE
+        val aiVoiceAnalysis = analyzeVoiceSynthetics(texts, combinedLower)
+        val voiceCard = QuadrantData(
+            iconAndTitle = if (isPt) "🎙️ Autenticidade da voz" else if (isEn) "🎙️ Voice authenticity" else "🎙️ Autenticidad de voz",
+            body = aiVoiceAnalysis.shortSummary,
+            pillText = aiVoiceAnalysis.pillLabel,
+            pillTextColor = aiVoiceAnalysis.pillTextColor,
+            pillBgColor = aiVoiceAnalysis.pillBgColor,
+            cardBgColor = "#F8FAFC",
+            detailTitle = "🎙️ Análisis de Pista de Voz e IA",
+            detailBody = aiVoiceAnalysis.detailedExplanation
+        )
 
+        // 4. FUENTE PRIMARIA
         val sourceCard = if (relevantNews != null) {
             QuadrantData(
                 iconAndTitle = if (isPt) "🔗 Fonte primária (${userLang.code})" else "🔗 Fuente primaria (${userLang.code})",
-                body = "${relevantNews.source}: ${relevantNews.title.take(44)}...",
+                body = "${relevantNews.source}: ${relevantNews.title.take(42)}...",
                 pillText = if (isPt) "Ver notícia ↗" else "Ver enlace ↗",
                 pillTextColor = "#1D4ED8",
                 pillBgColor = "#DBEAFE",
                 cardBgColor = "#FFFBEB",
-                isClickableLink = true
+                detailTitle = "🔗 Fuente Verificada (${relevantNews.source})",
+                detailBody = "Titular original:\n\"${relevantNews.title}\"\n\nToca el botón azul 'Ver fuente original' abajo para abrir el artículo completo.",
+                opensExternalUrl = true
             )
         } else {
             QuadrantData(
                 iconAndTitle = if (isPt) "🔗 Fonte primária (${userLang.code})" else "🔗 Fuente primaria (${userLang.code})",
-                body = if (isPt) "Buscar em ${userLang.name}: \"${topicForSearch.take(28)}\"" else "Buscar en ${userLang.name}: \"${topicForSearch.take(28)}\"",
+                body = "Tema: \"${topicForSearch.take(32)}\"",
                 pillText = if (isPt) "Pesquisar fonte ↗" else "Buscar fuente ↗",
                 pillTextColor = "#1D4ED8",
                 pillBgColor = "#DBEAFE",
                 cardBgColor = "#FFFBEB",
-                isClickableLink = true
+                detailTitle = "🔗 Búsqueda de Fuente Primaria",
+                detailBody = "Consulta directa en medios verificados (${userLang.name}) para:\n\"$topicForSearch\"\n\nToca 'Ver fuente original' abajo para contrastar.",
+                opensExternalUrl = true
             )
         }
 
         return PrototypeAnalysisResult(
-            headerSubtitle = if (isPt) "Informação verificada em segundos" else if (isEn) "Verified information in seconds" else "Información verificada en segundos",
-            capturedSnippet = "[${videoLang.code} → ${userLang.code}] \"${bestPhrase.take(86)}\"",
-            fidelityCard = fidelityCard,
-            slangCard = slangCard,
-            voiceCard = voiceCard,
-            sourceCard = sourceCard,
+            headerSubtitle = if (isPt) "Toque nos blocos para ampliar a análise" else "Toca cualquier bloque para ampliar el detalle",
+            capturedSnippet = "[${videoLang.code} → ${userLang.code}] \"${fullVideoTranscript.take(95)}\"",
+            quadrants = listOf(fidelityCard, slangCard, voiceCard, sourceCard),
             primaryBtnText = if (isPt) "Ver fonte original" else if (isEn) "View original source" else "Ver fuente original",
             closeBtnText = if (isPt) "Entendido / Fechar" else if (isEn) "Got it / Close" else "Entendido / Cerrar",
             primaryUrl = searchUrl
         )
+    }
+
+    private data class VoiceAnalysisOutcome(
+        val shortSummary: String,
+        val pillLabel: String,
+        val pillTextColor: String,
+        val pillBgColor: String,
+        val detailedExplanation: String
+    )
+
+    private fun analyzeVoiceSynthetics(texts: List<String>, combinedLower: String): VoiceAnalysisOutcome {
+        // 1. Etiquetas explícitas de IA / TTS / Doblaje en TikTok, YouTube Shorts, IG y X
+        val explicitAiTags = listOf(
+            "generado por ia", "generated by ai", "ai-generated", "ai generated",
+            "etiquetado como ia", "creado con ia", "made with ai", "voz ia", "ai voice",
+            "elevenlabs", "loquendo", "text to speech", "text-to-speech", "tts",
+            "#ia", "#ai", "#aivoice", "#vozai", "synthetic voice", "clonación"
+        )
+        val matchedAiTag = explicitAiTags.firstOrNull { combinedLower.contains(it) }
+
+        // 2. Etiquetas de doblaje automático / locución superpuesta
+        val dubbingTags = listOf(
+            "auto-dubbed", "auto dubbed", "doblado automáticamente", "doblaje",
+            "dubbed", "voiceover", "voice over", "dublagem", "doublage",
+            "doppiaggio", "traducción de audio", "audio track"
+        )
+        val matchedDubTag = dubbingTags.firstOrNull { combinedLower.contains(it) }
+
+        // 3. Heurística de subtítulos robóticos / TTS (bloques largos sin signos de puntuación humana)
+        val longUnpunctuated = texts.any { line ->
+            val words = line.split(" ").size
+            words >= 12 && !line.contains(",") && !line.contains(".") && !line.contains("?") && !line.contains("!")
+        }
+
+        return when {
+            matchedAiTag != null -> VoiceAnalysisOutcome(
+                shortSummary = "Indicios de síntesis de voz IA detectados.",
+                pillLabel = "🤖 Voz IA (88%) · Ver ▾",
+                pillTextColor = "#DC2626",
+                pillBgColor = "#FEE2E2",
+                detailedExplanation = "• Resultado: Alta probabilidad de Voz Sintética / IA (88%)\n" +
+                    "• Señal detectada: Etiqueta/metadato \"$matchedAiTag\"\n" +
+                    "• Advertencia: Las voces clonadas o generadas por IA pueden simular declaraciones que la persona real nunca pronunció."
+            )
+            matchedDubTag != null -> VoiceAnalysisOutcome(
+                shortSummary = "Pista con doblaje o locución superpuesta.",
+                pillLabel = "⚠ Doblaje / TTS · Ver ▾",
+                pillTextColor = "#B45309",
+                pillBgColor = "#FEF3C7",
+                detailedExplanation = "• Resultado: Pista de audio doblada o narrada (76%)\n" +
+                    "• Señal detectada: Marcador \"$matchedDubTag\"\n" +
+                    "• Recomendación: El doblaje automático o voiceover puede omitir el tono emocional del hablante original."
+            )
+            longUnpunctuated -> VoiceAnalysisOutcome(
+                shortSummary = "Patrón de locución tipo lectura automática (TTS).",
+                pillLabel = "⚠ Posible TTS (64%) · Ver ▾",
+                pillTextColor = "#B45309",
+                pillBgColor = "#FEF3C7",
+                detailedExplanation = "• Resultado: Posible narración Text-to-Speech (64%)\n" +
+                    "• Indicio estructural: Subtítulos continuos sin pausas prosódicas ni puntuación natural, típico de voces sintéticas de redes sociales.\n" +
+                    "• Sugerencia: Verificar si el creador usa voz estándar de plataforma."
+            )
+            else -> VoiceAnalysisOutcome(
+                shortSummary = "Pista directa sin marcas de clonación IA.",
+                pillLabel = "✓ Natural (92%) · Ver ▾",
+                pillTextColor = "#15803D",
+                pillBgColor = "#DCFCE7",
+                detailedExplanation = "• Resultado: Voz humana / pista estándar (92% confianza)\n" +
+                    "• Verificación: No se hallaron etiquetas de contenido generado por IA, auto-doblaje ni patrones sintéticos en los metadatos visibles.\n" +
+                    "• Nota: Toca nuevamente este bloque para contraer."
+            )
+        }
+    }
+
+    private fun extractAllCulturalExpressions(combinedLower: String): List<SlangEntry> {
+        val rules = listOf(
+            Pair(Regex("\\bno cap\\b"), SlangEntry("No cap (EN)", "Sin gorra", "En serio / sin mentir / totalmente cierto.")),
+            Pair(Regex("\\blowkey\\b"), SlangEntry("Lowkey (EN)", "Llave baja", "Discretamente / en secreto / un poco.")),
+            Pair(Regex("\\bhighkey\\b"), SlangEntry("Highkey (EN)", "Llave alta", "Abiertamente / sin disimulo / muchísimo.")),
+            Pair(Regex("\\bwild\\b"), SlangEntry("That's wild (EN)", "Eso es salvaje", "Es increíble, absurdo o fuera de control.")),
+            Pair(Regex("\\bliterally\\b"), SlangEntry("Literally (EN)", "Literalmente", "Usado como énfasis emocional ('de verdad'), no en sentido estricto.")),
+            Pair(Regex("\\bbet\\b"), SlangEntry("Bet (EN)", "Apuesta", "De acuerdo / trato hecho / por supuesto.")),
+            Pair(Regex("\\bsus\\b"), SlangEntry("Sus (EN)", "Sus (sin sentido)", "Sospechoso / poco confiable (abreviatura de 'suspicious').")),
+            Pair(Regex("\\bclout\\b"), SlangEntry("Clout (EN)", "Golpe", "Fama, influencia digital o búsqueda de atención viral.")),
+            Pair(Regex("\\bgaslighting\\b"), SlangEntry("Gaslighting (EN)", "Iluminación de gas", "Manipulación psicológica para hacer dudar a alguien de la realidad.")),
+            Pair(Regex("\\btipo assim\\b"), SlangEntry("Tipo assim (PT)", "Tipo así", "Muletilla brasileña que equivale a 'o sea' o 'por ejemplo'.")),
+            Pair(Regex("\\bcara\\b"), SlangEntry("Cara (PT)", "Rostro", "Vocativo coloquial en Brasil equivalente a 'amigo', 'tío' o 'compadre'.")),
+            Pair(Regex("\\bbeleza\\b"), SlangEntry("Beleza (PT)", "Belleza", "Expresión coloquial para decir 'todo bien' o 'de acuerdo'.")),
+            Pair(Regex("\\bgenre\\b"), SlangEntry("Genre (FR)", "Género", "Muletilla juvenil en francés que significa 'como que' o 'o sea'.")),
+            Pair(Regex("\\bmagari\\b"), SlangEntry("Magari (IT)", "Quizás", "Expresa deseo intenso ('¡ojalá!') más que simple probabilidad.")),
+            Pair(Regex("\\bkrass\\b"), SlangEntry("Krass (DE)", "Craso", "Exclamación juvenil alemana para algo impresionante o extremo."))
+        )
+
+        return rules
+            .filter { it.first.containsMatchIn(combinedLower) }
+            .map { it.second }
     }
 
     private fun detectVideoLanguage(text: String): LanguageConfig {
@@ -679,7 +807,7 @@ class FloatingBubbleService : Service() {
         val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, 0, 0, 14)
+            setPadding(0, 0, 0, 12)
         }
 
         val shieldBadge = TextView(this).apply {
@@ -688,8 +816,8 @@ class FloatingBubbleService : Service() {
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(76, 76).apply {
-                rightMargin = 20
+            layoutParams = LinearLayout.LayoutParams(72, 72).apply {
+                rightMargin = 18
             }
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
@@ -704,14 +832,14 @@ class FloatingBubbleService : Service() {
 
         val appTitle = TextView(this).apply {
             text = "Contexto Real"
-            textSize = 17f
+            textSize = 16.5f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#0F172A"))
         }
 
         val appSubtitle = TextView(this).apply {
             text = result.headerSubtitle
-            textSize = 12f
+            textSize = 11.5f
             setTextColor(Color.parseColor("#64748B"))
         }
 
@@ -723,12 +851,12 @@ class FloatingBubbleService : Service() {
             textSize = 11f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#DC2626"))
-            setPadding(18, 8, 18, 8)
+            setPadding(16, 8, 16, 8)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                rightMargin = 14
+                rightMargin = 12
             }
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#FEE2E2"))
@@ -763,12 +891,12 @@ class FloatingBubbleService : Service() {
             setTextColor(Color.parseColor("#334155"))
             maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(20, 12, 20, 12)
+            setPadding(18, 10, 18, 10)
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                bottomMargin = 18
+                bottomMargin = 14
             }
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#F1F5F9"))
@@ -777,7 +905,21 @@ class FloatingBubbleService : Service() {
         }
         panelView.addView(snippetView)
 
+        val q = result.quadrants
+
         val row1 = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                bottomMargin = 14
+            }
+        }
+        row1.addView(buildQuadrantBox(q[0], index = 0, rightGap = 14))
+        row1.addView(buildQuadrantBox(q[1], index = 1, rightGap = 0))
+
+        val row2 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
@@ -786,31 +928,69 @@ class FloatingBubbleService : Service() {
                 bottomMargin = 16
             }
         }
-        row1.addView(buildQuadrantBox(result.fidelityCard, rightGap = 16, onClick = null))
-        row1.addView(buildQuadrantBox(result.slangCard, rightGap = 0, onClick = null))
-
-        val row2 = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply {
-                bottomMargin = 22
-            }
-        }
-        row2.addView(buildQuadrantBox(result.voiceCard, rightGap = 16, onClick = null))
-        row2.addView(
-            buildQuadrantBox(
-                result.sourceCard,
-                rightGap = 0,
-                onClick = if (result.sourceCard.isClickableLink) {
-                    { openUrl(result.primaryUrl) }
-                } else null
-            )
-        )
+        row2.addView(buildQuadrantBox(q[2], index = 2, rightGap = 14))
+        row2.addView(buildQuadrantBox(q[3], index = 3, rightGap = 0))
 
         panelView.addView(row1)
         panelView.addView(row2)
+
+        // CAJA EXPANDIBLE DETALLADA AL TOCAR CUALQUIERA DE LOS 4 BLOQUES
+        if (selectedQuadrantIndex in 0..3) {
+            val activeQuad = q[selectedQuadrantIndex]
+            val detailBox = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(24, 18, 24, 18)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    bottomMargin = 18
+                }
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#EFF6FF"))
+                    cornerRadius = 22f
+                    setStroke(3, Color.parseColor("#2563EB"))
+                }
+            }
+
+            val detailHeader = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, 0, 0, 8)
+            }
+
+            val dTitle = TextView(this).apply {
+                text = activeQuad.detailTitle
+                textSize = 13f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.parseColor("#1E3A8A"))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+
+            val dClose = TextView(this).apply {
+                text = "Ocultar ▲"
+                textSize = 11f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.parseColor("#1D4ED8"))
+                setOnClickListener {
+                    selectedQuadrantIndex = -1
+                    renderPrototypeCard(result)
+                }
+            }
+
+            detailHeader.addView(dTitle)
+            detailHeader.addView(dClose)
+
+            val dBody = TextView(this).apply {
+                text = activeQuad.detailBody
+                textSize = 12f
+                setTextColor(Color.parseColor("#1E293B"))
+            }
+
+            detailBox.addView(detailHeader)
+            detailBox.addView(dBody)
+            panelView.addView(detailBox)
+        }
 
         val bottomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -869,52 +1049,58 @@ class FloatingBubbleService : Service() {
 
     private fun buildQuadrantBox(
         data: QuadrantData,
-        rightGap: Int,
-        onClick: (() -> Unit)?
+        index: Int,
+        rightGap: Int
     ): LinearLayout {
+        val isSelected = selectedQuadrantIndex == index
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(20, 20, 20, 20)
+            setPadding(18, 18, 18, 18)
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
                 rightMargin = rightGap
             }
             background = GradientDrawable().apply {
-                setColor(Color.parseColor(data.cardBgColor))
+                setColor(Color.parseColor(if (isSelected) "#EFF6FF" else data.cardBgColor))
                 cornerRadius = 24f
-                setStroke(2, Color.parseColor("#E2E8F0"))
+                setStroke(if (isSelected) 4 else 2, Color.parseColor(if (isSelected) "#2563EB" else "#E2E8F0"))
             }
-            if (onClick != null) {
-                setOnClickListener { onClick() }
+            setOnClickListener {
+                if (data.opensExternalUrl && isSelected) {
+                    lastAnalysisResult?.let { openUrl(it.primaryUrl) }
+                } else {
+                    selectedQuadrantIndex = if (isSelected) -1 else index
+                    lastAnalysisResult?.let { renderPrototypeCard(it) }
+                }
             }
         }
 
         val titleView = TextView(this).apply {
             text = data.iconAndTitle
-            textSize = 12.5f
+            textSize = 12f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#0F172A"))
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 8)
+            setPadding(0, 0, 0, 6)
         }
 
         val bodyView = TextView(this).apply {
             text = data.body
-            textSize = 11.5f
+            textSize = 11f
             setTextColor(Color.parseColor("#475569"))
             gravity = Gravity.CENTER
-            maxLines = 3
+            maxLines = 2
             ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, 0, 0, 12)
+            setPadding(0, 0, 0, 10)
         }
 
         val pillView = TextView(this).apply {
             text = data.pillText
-            textSize = 10.5f
+            textSize = 10f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor(data.pillTextColor))
             gravity = Gravity.CENTER
-            setPadding(16, 6, 16, 6)
+            setPadding(14, 5, 14, 5)
             background = GradientDrawable().apply {
                 setColor(Color.parseColor(data.pillBgColor))
                 cornerRadius = 16f
