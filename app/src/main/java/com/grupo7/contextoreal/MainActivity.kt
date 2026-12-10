@@ -7,9 +7,12 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
 import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -19,12 +22,63 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        showSplashScreen()
+    }
 
+    private fun showSplashScreen() {
+        val splash = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setBackgroundColor(Color.parseColor("#0F2347"))
+            setPadding(64, 64, 64, 64)
+        }
+
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.ic_launcher)
+            layoutParams = LinearLayout.LayoutParams(260, 260).apply {
+                bottomMargin = 36
+            }
+        }
+
+        val appName = TextView(this).apply {
+            text = "Contexto Real"
+            textSize = 28f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+        }
+
+        val tagline = TextView(this).apply {
+            text = "Verifica antes de creer"
+            textSize = 15f
+            setTextColor(Color.parseColor("#5EEAD4"))
+            gravity = Gravity.CENTER
+            setPadding(0, 12, 0, 0)
+        }
+
+        splash.addView(logo)
+        splash.addView(appName)
+        splash.addView(tagline)
+        setContentView(splash)
+
+        Handler(Looper.getMainLooper()).postDelayed({
+            showHomeScreen()
+        }, 1800)
+    }
+
+    private fun showHomeScreen() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setBackgroundColor(Color.parseColor("#F0F6FF"))
             setPadding(64, 64, 64, 64)
+        }
+
+        val logoSmall = ImageView(this).apply {
+            setImageResource(R.drawable.ic_launcher)
+            layoutParams = LinearLayout.LayoutParams(150, 150).apply {
+                bottomMargin = 24
+            }
         }
 
         val badge = TextView(this).apply {
@@ -33,7 +87,7 @@ class MainActivity : AppCompatActivity() {
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#0D9488"))
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 24)
+            setPadding(0, 0, 0, 16)
         }
 
         val title = TextView(this).apply {
@@ -42,7 +96,7 @@ class MainActivity : AppCompatActivity() {
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#0F2347"))
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 24)
+            setPadding(0, 0, 0, 20)
         }
 
         val subtitle = TextView(this).apply {
@@ -50,7 +104,7 @@ class MainActivity : AppCompatActivity() {
             textSize = 15f
             setTextColor(Color.parseColor("#475569"))
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 56)
+            setPadding(0, 0, 0, 48)
         }
 
         val btnStart = Button(this).apply {
@@ -58,7 +112,7 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.WHITE)
             setTypeface(null, Typeface.BOLD)
             textSize = 15f
-            setPadding(48, 36, 48, 36)
+            setPadding(52, 36, 52, 36)
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#0F2347"))
                 cornerRadius = 36f
@@ -75,17 +129,17 @@ class MainActivity : AppCompatActivity() {
                 setColor(Color.parseColor("#DCEBFF"))
                 cornerRadius = 36f
             }
-            val params = LinearLayout.LayoutParams(
+            layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply { topMargin = 28 }
-            layoutParams = params
             setOnClickListener {
                 stopService(Intent(this@MainActivity, FloatingBubbleService::class.java))
                 Toast.makeText(this@MainActivity, "Burbuja desactivada", Toast.LENGTH_SHORT).show()
             }
         }
 
+        root.addView(logoSmall)
         root.addView(badge)
         root.addView(title)
         root.addView(subtitle)
