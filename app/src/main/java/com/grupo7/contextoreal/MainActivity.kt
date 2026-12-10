@@ -26,7 +26,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showSplashScreen() {
-        val splash = LinearLayout(this).apply {
+        val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setBackgroundColor(Color.parseColor("#0F2347"))
@@ -35,12 +35,12 @@ class MainActivity : AppCompatActivity() {
 
         val logo = ImageView(this).apply {
             setImageResource(R.drawable.ic_launcher)
-            layoutParams = LinearLayout.LayoutParams(260, 260).apply {
-                bottomMargin = 36
+            layoutParams = LinearLayout.LayoutParams(280, 280).apply {
+                bottomMargin = 40
             }
         }
 
-        val appName = TextView(this).apply {
+        val title = TextView(this).apply {
             text = "Contexto Real"
             textSize = 28f
             setTypeface(null, Typeface.BOLD)
@@ -48,110 +48,85 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
         }
 
-        val tagline = TextView(this).apply {
-            text = "Verifica antes de creer"
+        val subtitle = TextView(this).apply {
+            text = "Verificación en tiempo real"
             textSize = 15f
             setTextColor(Color.parseColor("#5EEAD4"))
             gravity = Gravity.CENTER
             setPadding(0, 12, 0, 0)
         }
 
-        splash.addView(logo)
-        splash.addView(appName)
-        splash.addView(tagline)
-        setContentView(splash)
+        root.addView(logo)
+        root.addView(title)
+        root.addView(subtitle)
+        setContentView(root)
 
         Handler(Looper.getMainLooper()).postDelayed({
-            showHomeScreen()
+            if (!isFinishing && !isDestroyed) {
+                showMainScreen()
+            }
         }, 1800)
     }
 
-    private fun showHomeScreen() {
+    private fun showMainScreen() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#F0F6FF"))
+            setBackgroundColor(Color.parseColor("#F8FAFC"))
             setPadding(64, 64, 64, 64)
         }
 
-        val logoSmall = ImageView(this).apply {
-            setImageResource(R.drawable.ic_launcher)
-            layoutParams = LinearLayout.LayoutParams(150, 150).apply {
-                bottomMargin = 24
-            }
-        }
-
         val badge = TextView(this).apply {
-            text = "✓ CONTEXTO REAL · GRUPO 7"
-            textSize = 13f
+            text = "A文 ✓  CONTEXTO REAL"
+            textSize = 14f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#0D9488"))
+            setTextColor(Color.parseColor("#0F766E"))
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 16)
+            setPadding(0, 0, 0, 24)
         }
 
-        val title = TextView(this).apply {
-            text = "Verificación rápida\nsobre tus redes sociales"
-            textSize = 24f
+        val heading = TextView(this).apply {
+            text = "Verifica cualquier video o publicación al instante"
+            textSize = 22f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#0F2347"))
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 20)
+            setPadding(0, 0, 0, 24)
         }
 
-        val subtitle = TextView(this).apply {
-            text = "Activa la burbuja flotante para analizar traducción fiel, jerga local, autenticidad de voz y fuente primaria encima de TikTok o Reels."
+        val description = TextView(this).apply {
+            text = "Activa la burbuja flotante para analizar subtítulos, jerga local y señales de audio sintético sobre tus redes sociales."
             textSize = 15f
             setTextColor(Color.parseColor("#475569"))
             gravity = Gravity.CENTER
-            setPadding(0, 0, 0, 48)
+            setPadding(0, 0, 0, 56)
         }
 
-        val btnStart = Button(this).apply {
+        val btnActivate = Button(this).apply {
             text = "ACTIVAR BURBUJA FLOTANTE"
-            setTextColor(Color.WHITE)
-            setTypeface(null, Typeface.BOLD)
             textSize = 15f
-            setPadding(52, 36, 52, 36)
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            setPadding(48, 36, 48, 36)
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#0F2347"))
-                cornerRadius = 36f
+                cornerRadius = 28f
             }
-            setOnClickListener { checkOverlayAndStart() }
-        }
-
-        val btnStop = Button(this).apply {
-            text = "Detener burbuja"
-            setTextColor(Color.parseColor("#0F2347"))
-            textSize = 14f
-            setPadding(48, 24, 48, 24)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#DCEBFF"))
-                cornerRadius = 36f
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = 28 }
             setOnClickListener {
-                stopService(Intent(this@MainActivity, FloatingBubbleService::class.java))
-                Toast.makeText(this@MainActivity, "Burbuja desactivada", Toast.LENGTH_SHORT).show()
+                checkOverlayAndStart()
             }
         }
 
-        root.addView(logoSmall)
         root.addView(badge)
-        root.addView(title)
-        root.addView(subtitle)
-        root.addView(btnStart)
-        root.addView(btnStop)
-
+        root.addView(heading)
+        root.addView(description)
+        root.addView(btnActivate)
         setContentView(root)
     }
 
     private fun checkOverlayAndStart() {
-        if (!Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, "Activa el permiso 'Mostrar sobre otras apps'", Toast.LENGTH_LONG).show()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "Activa 'Mostrar sobre otras apps' para Contexto Real", Toast.LENGTH_LONG).show()
             val intent = Intent(
                 Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                 Uri.parse("package:$packageName")
@@ -164,7 +139,7 @@ class MainActivity : AppCompatActivity() {
             } else {
                 startService(serviceIntent)
             }
-            Toast.makeText(this, "¡Burbuja activa! Abre TikTok o Reels", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Burbuja Contexto Real activada", Toast.LENGTH_SHORT).show()
             moveTaskToBack(true)
         }
     }
