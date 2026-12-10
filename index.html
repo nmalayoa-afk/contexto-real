@@ -17,7 +17,7 @@
       padding: 20px 14px 40px;
     }
     .topbar {
-      max-width: 960px;
+      max-width: 980px;
       width: 100%;
       display: flex;
       flex-wrap: wrap;
@@ -38,14 +38,14 @@
     }
     .brand h1 { margin: 0; font-size: 17px; }
     .brand p { margin: 2px 0 0; font-size: 12px; color: #94a3b8; }
-    select, textarea, button { font-family: inherit; }
+    select, textarea, input, button { font-family: inherit; }
     .lang-box { display: flex; align-items: center; gap: 8px; font-size: 13px; }
     .lang-box select {
       background: #0f172a; color: #fff; border: 1px solid #475569;
       padding: 8px 12px; border-radius: 12px; font-weight: 600;
     }
     .layout {
-      max-width: 960px;
+      max-width: 980px;
       width: 100%;
       display: grid;
       grid-template-columns: 375px 1fr;
@@ -58,7 +58,7 @@
     /* Teléfono simulado */
     .phone {
       width: 375px;
-      height: 730px;
+      height: 740px;
       background: #020617;
       border-radius: 42px;
       border: 6px solid #334155;
@@ -74,18 +74,26 @@
       background: radial-gradient(circle at 30% 25%, #1e3a8a 0%, #090d16 75%);
       z-index: 0;
     }
+    .thumb-bg {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%;
+      object-fit: cover;
+      opacity: 0.35;
+      z-index: 1;
+      display: none;
+    }
     .phone-header {
-      position: relative; z-index: 2;
+      position: relative; z-index: 3;
       padding: 18px 16px 8px;
       display: flex; justify-content: space-between; align-items: center;
       font-size: 12px; color: #cbd5e1;
     }
     .platform-pill {
-      background: rgba(15, 23, 42, 0.75);
-      border: 1px solid rgba(255,255,255,0.18);
+      background: rgba(15, 23, 42, 0.82);
+      border: 1px solid rgba(255,255,255,0.2);
       padding: 5px 12px; border-radius: 999px; font-weight: 700;
     }
-    /* Píldora superior de carga (Paso 2 del prototipo) */
+    /* Píldora superior de carga */
     .loading-pill {
       position: absolute; top: 56px; left: 16px; right: 16px; z-index: 15;
       background: rgba(17, 24, 39, 0.94);
@@ -119,31 +127,32 @@
     }
     .floating-bubble:hover { transform: scale(1.07); }
 
-    /* Subtítulos simulados en video */
+    /* Subtítulos y metadatos en video */
     .video-stage {
-      position: relative; z-index: 2;
-      padding: 0 68px 22px 18px;
+      position: relative; z-index: 3;
+      padding: 0 68px 24px 18px;
       margin-top: auto;
     }
     .subtitle-box {
-      background: rgba(0,0,0,0.68);
+      background: rgba(0,0,0,0.72);
       border-left: 3px solid #3b82f6;
       padding: 10px 12px;
       border-radius: 10px;
-      font-size: 14px;
+      font-size: 13.5px;
       line-height: 1.4;
       color: #fff;
       margin-bottom: 10px;
+      word-break: break-word;
     }
-    .creator-meta { font-size: 12px; color: #cbd5e1; }
+    .creator-meta { font-size: 12px; color: #e2e8f0; font-weight: 600; }
     .ai-badge-tag {
       display: inline-block; margin-top: 6px;
-      background: rgba(239, 68, 68, 0.22); color: #fca5a5;
-      border: 1px solid rgba(239, 68, 68, 0.45);
-      padding: 2px 8px; border-radius: 8px; font-size: 11px;
+      background: rgba(59, 130, 246, 0.25); color: #bfdbfe;
+      border: 1px solid rgba(59, 130, 246, 0.45);
+      padding: 3px 9px; border-radius: 8px; font-size: 11px;
     }
 
-    /* Tarjeta inferior blanca 2x2 (Paso 3 del prototipo) */
+    /* Tarjeta inferior blanca 2x2 */
     .bottom-sheet {
       position: absolute; left: 0; right: 0; bottom: 0; z-index: 20;
       background: #ffffff; color: #0f172a;
@@ -213,24 +222,48 @@
       background: #1e293b; border: 1px solid #334155;
       border-radius: 22px; padding: 22px; width: 100%;
     }
-    .control-panel h2 { margin: 0 0 8px; font-size: 17px; }
+    .control-panel h2 { margin: 0 0 6px; font-size: 17px; }
     .control-panel p { margin: 0 0 14px; font-size: 13px; color: #94a3b8; line-height: 1.45; }
+
+    .url-box {
+      background: #0f172a;
+      border: 1.5px solid #3b82f6;
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 16px;
+    }
+    .url-box label {
+      display: block; font-size: 12.5px; font-weight: 700; color: #93c5fd; margin-bottom: 8px;
+    }
+    .url-row { display: flex; gap: 8px; }
+    .url-row input {
+      flex: 1; background: #1e293b; color: #fff; border: 1px solid #475569;
+      border-radius: 10px; padding: 10px 12px; font-size: 13px;
+    }
+    .url-row button {
+      background: #2563eb; color: #fff; border: none; border-radius: 10px;
+      padding: 10px 14px; font-size: 12.5px; font-weight: 700; cursor: pointer; white-space: nowrap;
+    }
+    .url-row button:hover { background: #1d4ed8; }
+    .url-status { font-size: 11.5px; color: #94a3b8; margin-top: 7px; }
+
+    .presets-label { font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 8px; display: block; }
     .presets { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
     .preset-btn {
       background: #0f172a; color: #e2e8f0; border: 1px solid #475569;
-      padding: 7px 12px; border-radius: 10px; font-size: 12px; cursor: pointer; font-weight: 600;
+      padding: 7px 11px; border-radius: 10px; font-size: 11.5px; cursor: pointer; font-weight: 600;
     }
     .preset-btn:hover { border-color: #3b82f6; color: #fff; }
     textarea {
-      width: 100%; min-height: 92px; background: #0f172a; color: #fff;
-      border: 1px solid #475569; border-radius: 12px; padding: 12px;
+      width: 100%; min-height: 82px; background: #0f172a; color: #fff;
+      border: 1px solid #475569; border-radius: 12px; padding: 11px;
       font-size: 13px; margin-bottom: 12px; resize: vertical;
     }
     .run-demo-btn {
-      width: 100%; background: #2563eb; color: #fff; border: none;
+      width: 100%; background: #1d4ed8; color: #fff; border: none;
       padding: 12px; border-radius: 12px; font-size: 14px; font-weight: 700; cursor: pointer;
     }
-    .run-demo-btn:hover { background: #1d4ed8; }
+    .run-demo-btn:hover { background: #2563eb; }
   </style>
 </head>
 <body>
@@ -258,6 +291,7 @@
     <!-- SIMULADOR MÓVIL -->
     <div class="phone">
       <div class="video-bg"></div>
+      <img class="thumb-bg" id="thumbBg" alt="Vista previa del enlace" />
 
       <div class="phone-header">
         <span class="platform-pill" id="platformBadge">TikTok · Para ti</span>
@@ -266,7 +300,7 @@
 
       <div class="loading-pill" id="loadingPill">
         <div class="spinner"></div>
-        <span>Analizando audio original, subtítulos y fuente...</span>
+        <span id="loadingText">Analizando audio original, subtítulos y fuente...</span>
       </div>
 
       <button class="floating-bubble" id="bubbleBtn" title="Toca para verificar">A文<br>✓</button>
@@ -285,7 +319,7 @@
           <div class="sheet-check">✓</div>
           <div class="sheet-title-wrap">
             <h3>Contexto Real</h3>
-            <p id="sheetSub">Toca cualquier bloque para ampliar el detalle</p>
+            <p>Toca cualquier bloque para ampliar el detalle</p>
           </div>
           <button class="close-x" id="closeX">✕</button>
         </div>
@@ -311,19 +345,29 @@
       </div>
     </div>
 
-    <!-- PANEL DE PRUEBA EN VIVO PARA EL PROFESOR -->
+    <!-- PANEL DE PRUEBA EN VIVO -->
     <div class="control-panel">
-      <h2>Prueba en vivo (Simulador Multiplataforma)</h2>
+      <h2>Prueba en tiempo real (Enlace o Texto)</h2>
       <p>
-        Selecciona un caso de prueba o escribe cualquier subtítulo/noticia abajo. Luego toca el
-        <strong>botón flotante azul (A文 ✓)</strong> en el teléfono para ver la tarjeta desplegable y toca cada cuadrante para ampliar los detalles.
+        Pega el enlace de un video/post de <strong>TikTok, YouTube Shorts, Instagram o X</strong> para extraer su título y metadatos reales, o usa un caso rápido de demostración.
       </p>
 
+      <!-- APARTADO PARA PEGAR ENLACE DE RED SOCIAL -->
+      <div class="url-box">
+        <label for="socialUrlInput">🔗 Pegar enlace de TikTok, YouTube, Instagram o X:</label>
+        <div class="url-row">
+          <input type="url" id="socialUrlInput" placeholder="https://www.tiktok.com/@usuario/video/..." />
+          <button type="button" onclick="fetchSocialLink()">Extraer y Analizar</button>
+        </div>
+        <div class="url-status" id="urlStatus">Soporta enlaces públicos de TikTok, YouTube, X/Twitter y noticias.</div>
+      </div>
+
+      <span class="presets-label">O elige un escenario rápido para la demo:</span>
       <div class="presets">
-        <button class="preset-btn" onclick="loadPreset('en_slang')">1. TikTok EN con jergas y sesgo</button>
-        <button class="preset-btn" onclick="loadPreset('ai_voice')">2. YouTube Shorts con Voz IA</button>
-        <button class="preset-btn" onclick="loadPreset('pt_news')">3. IG Reels en Português (BR)</button>
-        <button class="preset-btn" onclick="loadPreset('verified_es')">4. X (Twitter) Noticia fiel</button>
+        <button class="preset-btn" onclick="loadPreset('en_slang')">1. TikTok EN con jergas</button>
+        <button class="preset-btn" onclick="loadPreset('ai_voice')">2. YouTube con Voz IA</button>
+        <button class="preset-btn" onclick="loadPreset('pt_news')">3. IG Reels Português (BR)</button>
+        <button class="preset-btn" onclick="loadPreset('verified_es')">4. X Noticia fiel</button>
       </div>
 
       <textarea id="customInput">"Breaking: They literally banned this technology overnight, no cap! That's wild."</textarea>
@@ -363,8 +407,102 @@
     let currentSearchUrl = "https://news.google.com";
     let activeQuad = -1;
 
+    function detectPlatformFromUrl(url) {
+      const u = url.toLowerCase();
+      if (u.includes("tiktok.com")) return "TikTok · Enlace en vivo";
+      if (u.includes("youtube.com") || u.includes("youtu.be")) return "YouTube · Enlace en vivo";
+      if (u.includes("instagram.com")) return "Instagram · Enlace en vivo";
+      if (u.includes("twitter.com") || u.includes("x.com")) return "X (Twitter) · Enlace en vivo";
+      return "Red Social · Enlace en vivo";
+    }
+
+    async function fetchSocialLink() {
+      const urlInput = document.getElementById("socialUrlInput").value.trim();
+      const statusEl = document.getElementById("urlStatus");
+      const thumbEl = document.getElementById("thumbBg");
+
+      if (!urlInput) {
+        statusEl.textContent = "⚠ Pega primero un enlace válido (https://...).";
+        return;
+      }
+
+      const platformName = detectPlatformFromUrl(urlInput);
+      document.getElementById("platformBadge").textContent = platformName;
+      document.getElementById("bottomSheet").style.display = "none";
+      document.getElementById("loadingText").textContent = "Extrayendo metadatos y subtítulos del enlace...";
+      document.getElementById("loadingPill").style.display = "flex";
+      statusEl.textContent = "Consultando metadatos públicos del enlace en tiempo real...";
+
+      let extractedTitle = "";
+      let extractedAuthor = "";
+      let thumbUrl = "";
+
+      try {
+        // 1. Intento directo con endpoints oEmbed públicos (TikTok, YouTube, X)
+        let oembedEndpoint = "";
+        if (urlInput.includes("tiktok.com")) {
+          oembedEndpoint = `https://www.tiktok.com/oembed?url=${encodeURIComponent(urlInput)}`;
+        } else if (urlInput.includes("youtube.com") || urlInput.includes("youtu.be")) {
+          oembedEndpoint = `https://www.youtube.com/oembed?url=${encodeURIComponent(urlInput)}&format=json`;
+        } else if (urlInput.includes("twitter.com") || urlInput.includes("x.com")) {
+          oembedEndpoint = `https://publish.twitter.com/oembed?url=${encodeURIComponent(urlInput)}`;
+        }
+
+        if (oembedEndpoint) {
+          const resp = await fetch(oembedEndpoint);
+          if (resp.ok) {
+            const data = await resp.json();
+            extractedTitle = data.title || "";
+            extractedAuthor = data.author_name ? `@${data.author_name}` : "";
+            thumbUrl = data.thumbnail_url || "";
+            if (!extractedTitle && data.html) {
+              const tmp = document.createElement("div");
+              tmp.innerHTML = data.html;
+              extractedTitle = tmp.textContent.trim();
+            }
+          }
+        }
+
+        // 2. Respaldo universal vía Microlink (para Instagram, enlaces acortados vm.tiktok, noticias, etc.)
+        if (!extractedTitle) {
+          const fallbackResp = await fetch(`https://api.microlink.io/?url=${encodeURIComponent(urlInput)}`);
+          if (fallbackResp.ok) {
+            const fbJson = await fallbackResp.json();
+            if (fbJson.status === "success" && fbJson.data) {
+              extractedTitle = fbJson.data.description || fbJson.data.title || "";
+              extractedAuthor = fbJson.data.author || fbJson.data.publisher || "";
+              thumbUrl = fbJson.data.image?.url || "";
+            }
+          }
+        }
+      } catch (err) {
+        console.warn("No se pudo leer oEmbed directo:", err);
+      }
+
+      if (extractedTitle) {
+        document.getElementById("customInput").value = extractedTitle;
+        document.getElementById("videoSubtitle").textContent = `"${extractedTitle}"`;
+        document.getElementById("videoMeta").textContent = extractedAuthor || platformName;
+        document.getElementById("videoTag").textContent = "Fuente: Enlace extraído en vivo";
+        statusEl.textContent = "✅ Contenido extraído en tiempo real. Analizando con Contexto Real...";
+        if (thumbUrl) {
+          thumbEl.src = thumbUrl;
+          thumbEl.style.display = "block";
+        } else {
+          thumbEl.style.display = "none";
+        }
+      } else {
+        thumbEl.style.display = "none";
+        statusEl.textContent = "ℹ El enlace es privado o bloquea lectura externa; edita o pega el texto abajo para analizarlo.";
+      }
+
+      document.getElementById("loadingText").textContent = "Analizando audio original, subtítulos y fuente...";
+      runAnalysis();
+    }
+
     function loadPreset(key) {
       const p = presets[key];
+      document.getElementById("thumbBg").style.display = "none";
       document.getElementById("platformBadge").textContent = p.platform;
       document.getElementById("videoMeta").textContent = p.meta;
       document.getElementById("videoTag").textContent = p.tag;
@@ -375,9 +513,9 @@
 
     function detectLang(text) {
       const t = " " + text.toLowerCase() + " ";
-      const en = [" the ", " and ", " they ", " this ", " that ", " with ", " breaking ", " banned ", " wild "].filter(w => t.includes(w)).length;
-      const pt = [" não ", " com ", " para ", " uma ", " cara ", " tipo assim ", " beleza ", " hoje ", " regras "].filter(w => t.includes(w)).length;
-      const fr = [" les ", " des ", " dans ", " est ", " avec ", " pour ", " pas "].filter(w => t.includes(w)).length;
+      const en = [" the ", " and ", " they ", " this ", " that ", " with ", " breaking ", " banned ", " wild ", " what ", " why ", " how ", " from ", " are ", " is "].filter(w => t.includes(w)).length;
+      const pt = [" não ", " com ", " para ", " uma ", " cara ", " tipo assim ", " beleza ", " hoje ", " regras ", " isso ", " você ", " mais "].filter(w => t.includes(w)).length;
+      const fr = [" les ", " des ", " dans ", " est ", " avec ", " pour ", " pas ", " une ", " mais "].filter(w => t.includes(w)).length;
       if (en >= pt && en >= fr && en > 0) return { code: "EN", name: "Inglés", hl: "en-US" };
       if (pt > en && pt >= fr && pt > 0) return { code: "PT", name: "Portugués", hl: "pt-BR" };
       if (fr > en && fr > pt && fr > 0) return { code: "FR", name: "Francés", hl: "fr" };
@@ -400,11 +538,11 @@
       setTimeout(() => {
         document.getElementById("loadingPill").style.display = "none";
 
-        const distortions = ["breaking", "urgente", "banned", "congelará", "shocking", "ocultaron"];
+        const distortions = ["breaking", "urgente", "banned", "congelará", "shocking", "ocultaron", "no vas a creer"];
         const foundDist = distortions.filter(w => fullLower.includes(w));
         const hasDist = foundDist.length > 0;
 
-        const aiTags = ["generado por ia", "ai", "elevenlabs", "tts", "voiceover", "auto-dubbed", "doblaje"];
+        const aiTags = ["generado por ia", "ai-generated", "elevenlabs", "tts", "voiceover", "auto-dubbed", "doblaje", "#ia", "#ai"];
         const foundAi = aiTags.filter(w => fullLower.includes(w));
         const hasAi = foundAi.length > 0;
 
@@ -412,6 +550,7 @@
           { re: /\bno cap\b/, expr: "No cap (EN)", lit: "Sin gorra", real: "En serio / sin mentir / totalmente cierto." },
           { re: /\bwild\b/, expr: "That's wild (EN)", lit: "Eso es salvaje", real: "Es increíble, absurdo o fuera de control." },
           { re: /\bliterally\b/, expr: "Literally (EN)", lit: "Literalmente", real: "Énfasis retórico ('de verdad'), no literal." },
+          { re: /\blowkey\b/, expr: "Lowkey (EN)", lit: "Llave baja", real: "Discretamente / un poco / en secreto." },
           { re: /\bcara\b/, expr: "Cara (PT)", lit: "Rostro", real: "Vocativo coloquial brasileño ('amigo / tío')." },
           { re: /\btipo assim\b/, expr: "Tipo assim (PT)", lit: "Tipo así", real: "Muletilla coloquial ('o sea / por ejemplo')." },
           { re: /\bbeleza\b/, expr: "Beleza (PT)", lit: "Belleza", real: "Expresión informal para 'todo bien / de acuerdo'." }
