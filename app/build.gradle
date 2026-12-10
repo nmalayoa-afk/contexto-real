@@ -8,7 +8,7 @@ android {
     compileSdk 34
 
     defaultConfig {
-        applicationId "com.grupo7.contextoreal"
+        applicationId "com.grupo7.contextoreal.app"
         minSdk 26
         targetSdk 34
         versionCode 1
