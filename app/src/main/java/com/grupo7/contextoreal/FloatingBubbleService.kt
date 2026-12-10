@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
@@ -59,7 +60,7 @@ class FloatingBubbleService : Service() {
         val link: String
     )
 
-    private data class DetectedLanguage(
+    private data class LanguageConfig(
         val code: String,
         val name: String,
         val hl: String,
@@ -78,11 +79,14 @@ class FloatingBubbleService : Service() {
     )
 
     private data class PrototypeAnalysisResult(
+        val headerSubtitle: String,
         val capturedSnippet: String,
         val fidelityCard: QuadrantData,
         val slangCard: QuadrantData,
         val voiceCard: QuadrantData,
         val sourceCard: QuadrantData,
+        val primaryBtnText: String,
+        val closeBtnText: String,
         val primaryUrl: String,
         val needsAccessibility: Boolean = false
     )
@@ -104,6 +108,19 @@ class FloatingBubbleService : Service() {
         setupBubble()
         setupTopLoadingPill()
         setupPrototypeBottomCard()
+    }
+
+    private fun getTargetLanguageConfig(): LanguageConfig {
+        val prefs = getSharedPreferences("contexto_real_prefs", Context.MODE_PRIVATE)
+        val code = prefs.getString("target_lang_code", "ES") ?: "ES"
+        return when (code) {
+            "PT" -> LanguageConfig("PT", "Português (BR)", "pt-BR", "BR", "BR:pt-419")
+            "EN" -> LanguageConfig("EN", "English (US)", "en-US", "US", "US:en")
+            "FR" -> LanguageConfig("FR", "Français", "fr", "FR", "FR:fr")
+            "IT" -> LanguageConfig("IT", "Italiano", "it", "IT", "IT:it")
+            "DE" -> LanguageConfig("DE", "Deutsch", "de", "DE", "DE:de")
+            else -> LanguageConfig("ES", "Español", "es-419", "PE", "PE:es-419")
+        }
     }
 
     private fun startForegroundNotification() {
@@ -139,12 +156,10 @@ class FloatingBubbleService : Service() {
     }
 
     private fun setupBubble() {
-        val layoutFlag = overlayType()
-
         bubbleParams = WindowManager.LayoutParams(
             156,
             156,
-            layoutFlag,
+            overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
@@ -294,7 +309,7 @@ class FloatingBubbleService : Service() {
         loadingPillView.visibility = View.VISIBLE
 
         executor.execute {
-            val result = analyzeMultilingualContext()
+            val result = analyzeWithUserLanguage()
             handler.post {
                 isScanning = false
                 loadingPillView.visibility = View.GONE
@@ -305,42 +320,49 @@ class FloatingBubbleService : Service() {
         }
     }
 
-    private fun analyzeMultilingualContext(): PrototypeAnalysisResult {
+    private fun analyzeWithUserLanguage(): PrototypeAnalysisResult {
+        val userLang = getTargetLanguageConfig()
+        val isPt = userLang.code == "PT"
+        val isEn = userLang.code == "EN"
+
         if (!ScreenReaderService.isServiceConnected) {
             return PrototypeAnalysisResult(
-                capturedSnippet = "Activa el permiso de lectura en pantalla para analizar videos en cualquier idioma.",
+                headerSubtitle = if (isPt) "Informação verificada em segundos" else if (isEn) "Verified information in seconds" else "Información verificada en segundos",
+                capturedSnippet = if (isPt) "Ative a permissão de leitura na tela para analisar vídeos." else "Activa el permiso de lectura en pantalla para analizar videos.",
                 fidelityCard = QuadrantData(
-                    iconAndTitle = "⚖️ Fidelidad de traducción",
-                    body = "Esperando permiso de lectura de subtítulos en pantalla.",
-                    pillText = "Permiso requerido",
+                    iconAndTitle = if (isPt) "⚖️ Fidelidade da tradução" else "⚖️ Fidelidad de traducción",
+                    body = if (isPt) "Aguardando permissão de leitura na tela." else "Esperando permiso de lectura en pantalla.",
+                    pillText = if (isPt) "Permissão necessária" else "Permiso requerido",
                     pillTextColor = "#B45309",
                     pillBgColor = "#FEF3C7",
                     cardBgColor = "#F8FAFC"
                 ),
                 slangCard = QuadrantData(
-                    iconAndTitle = "💬 Matices y jerga",
-                    body = "Detecta modismos multilingües al leer el clip.",
-                    pillText = "En espera",
+                    iconAndTitle = if (isPt) "💬 Nuances e gírias" else "💬 Matices y jerga",
+                    body = if (isPt) "Detecta expressões locais ao ler o vídeo." else "Detecta modismos al leer el video.",
+                    pillText = if (isPt) "Aguardando" else "En espera",
                     pillTextColor = "#475569",
                     pillBgColor = "#E2E8F0",
                     cardBgColor = "#F8FAFC"
                 ),
                 voiceCard = QuadrantData(
-                    iconAndTitle = "🎙️ Autenticidad de voz",
-                    body = "Verifica pista original vs. doblaje sintético.",
-                    pillText = "Listo",
+                    iconAndTitle = if (isPt) "🎙️ Autenticidade da voz" else "🎙️ Autenticidad de voz",
+                    body = if (isPt) "Verifica faixa original vs. dublagem IA." else "Verifica pista original vs. doblaje IA.",
+                    pillText = if (isPt) "Pronto" else "Listo",
                     pillTextColor = "#15803D",
                     pillBgColor = "#DCFCE7",
                     cardBgColor = "#F8FAFC"
                 ),
                 sourceCard = QuadrantData(
-                    iconAndTitle = "🔗 Fuente primaria",
-                    body = "Toca 'Activar lectura' abajo para habilitar.",
+                    iconAndTitle = if (isPt) "🔗 Fonte primária" else "🔗 Fuente primaria",
+                    body = if (isPt) "Toque em 'Ativar leitura' abaixo." else "Toca 'Activar lectura' abajo.",
                     pillText = "Configurar ↗",
                     pillTextColor = "#1D4ED8",
                     pillBgColor = "#DBEAFE",
                     cardBgColor = "#FFFBEB"
                 ),
+                primaryBtnText = if (isPt) "Ativar leitura" else "Activar lectura",
+                closeBtnText = if (isPt) "Entendido / Fechar" else "Entendido / Cerrar",
                 primaryUrl = "https://news.google.com",
                 needsAccessibility = true
             )
@@ -351,27 +373,31 @@ class FloatingBubbleService : Service() {
             .filter { it.split(" ").size >= 2 }
             .maxByOrNull { it.length }
             ?: texts.firstOrNull()
-            ?: "Video sin texto incrustado en pantalla"
+            ?: if (isPt) "Vídeo sem legendas na tela" else "Video sin subtítulos incrustados en pantalla"
 
         val combinedLower = " ${texts.joinToString(" ").lowercase()} "
-        val keywords = extractTopicKeywords(texts)
+        val keywordsList = extractKeywordTokens(texts)
+        val keywordsQuery = keywordsList.joinToString(" ")
+        val videoLang = detectVideoLanguage(combinedLower)
 
-        // Detección de idioma (Inglés, Portugués, Francés, Italiano, Alemán, Español)
-        val detectedLang = detectLanguage(combinedLower)
-
-        // Consulta las noticias reales en el idioma detectado del video y respalda con español
-        val newsMatches = if (keywords.isNotBlank()) {
-            fetchNewsMatches(keywords, detectedLang.hl, detectedLang.gl, detectedLang.ceid).ifEmpty {
-                fetchNewsMatches(keywords, "es-419", "PE", "PE:es-419")
+        val rawMatches = if (keywordsList.size >= 2) {
+            fetchNewsMatches(keywordsQuery, userLang.hl, userLang.gl, userLang.ceid).ifEmpty {
+                fetchNewsMatches(keywordsQuery, videoLang.hl, videoLang.gl, videoLang.ceid)
             }
         } else {
             emptyList()
         }
 
-        val topNews = newsMatches.firstOrNull()
-        val searchUrl = topNews?.link ?: "https://www.google.com/search?q=${
-            URLEncoder.encode((keywords.ifBlank { bestPhrase }) + " news", "UTF-8")
-        }"
+        val relevantNews = rawMatches.firstOrNull { match ->
+            val titleLower = match.title.lowercase()
+            val overlap = keywordsList.count { kw -> titleLower.contains(kw.lowercase()) }
+            overlap >= 2 || (keywordsList.size == 1 && overlap == 1)
+        }
+
+        val topicForSearch = keywordsQuery.ifBlank { bestPhrase }
+        val searchUrl = relevantNews?.link ?: "https://news.google.com/search?q=${
+            URLEncoder.encode(topicForSearch, "UTF-8")
+        }&hl=${userLang.hl}&gl=${userLang.gl}&ceid=${userLang.ceid}"
 
         val distortionSignals = listOf(
             "urgente", "último minuto", "no vas a creer", "ocultaron", "censurado",
@@ -380,19 +406,18 @@ class FloatingBubbleService : Service() {
         )
         val hasDistortion = distortionSignals.any { combinedLower.contains(it) }
 
-        val idiomSignals = mapOf(
-            "no cap" to "Jerga EN: 'no cap' = sin mentir / en serio",
-            "lowkey" to "Jerga EN: 'lowkey' = discretamente / un poco",
-            "wild" to "Jerga EN: 'wild' = increíble / absurdo",
-            "literally" to "Modismo EN: énfasis retórico, no literal",
-            "tipo assim" to "Jerga PT: expresión coloquial ('como que')",
-            "cara" to "Jerga PT: vocativo informal ('amigo/tío')",
-            "genre" to "Jerga FR: muletilla coloquial ('como/tipo')",
-            "putain" to "Jerga FR: exclamación coloquial intensa",
-            "magari" to "Matiz IT: 'ojalá / tal vez' (no 'quizás' seguro)",
-            "krass" to "Jerga DE: 'impresionante / fuerte'"
+        val idiomRules = listOf(
+            Pair(Regex("\\bno cap\\b"), if (isPt) "Gíria EN: 'no cap' = sem mentira / sério" else "Jerga EN: 'no cap' = sin mentir / en serio"),
+            Pair(Regex("\\blowkey\\b"), if (isPt) "Gíria EN: 'lowkey' = discretamente / um pouco" else "Jerga EN: 'lowkey' = discretamente / un poco"),
+            Pair(Regex("\\bwild\\b"), if (isPt) "Gíria EN: 'wild' = absurdo / impressionante" else "Jerga EN: 'wild' = increíble / absurdo"),
+            Pair(Regex("\\bliterally\\b"), if (isPt) "Expressão EN: ênfase retórica, não literal" else "Modismo EN: énfasis retórico, no literal"),
+            Pair(Regex("\\btipo assim\\b"), "Gíria PT: expressão coloquial ('como que')"),
+            Pair(Regex("\\bcara\\b"), "Gíria PT: vocativo informal ('amigo/rapaz')"),
+            Pair(Regex("\\bgenre\\b"), "Jerga FR: muletilla coloquial ('como/tipo')"),
+            Pair(Regex("\\bmagari\\b"), "Matiz IT: 'ojalá / tal vez'"),
+            Pair(Regex("\\bkrass\\b"), "Jerga DE: 'impresionante / fuerte'")
         )
-        val matchedIdiom = idiomSignals.entries.firstOrNull { combinedLower.contains(it.key) }?.value
+        val matchedIdiom = idiomRules.firstOrNull { it.first.containsMatchIn(combinedLower) }?.second
 
         val aiDubSignals = listOf(
             "#ia", "#ai", "doblaje", "dubbed", "voiceover", "voz ia", "ai voice",
@@ -400,37 +425,37 @@ class FloatingBubbleService : Service() {
         )
         val hasAiDub = aiDubSignals.any { combinedLower.contains(it) }
 
-        val isForeign = detectedLang.code != "ES"
+        val needsTranslation = videoLang.code != userLang.code
 
         val fidelityCard = when {
             hasDistortion -> QuadrantData(
-                iconAndTitle = "⚖️ Fidelidad de traducción",
-                body = "Subtítulos usan hipérbole o sesgo respecto al hecho.",
-                pillText = "⚠ Tergiversación detectada",
+                iconAndTitle = if (isPt) "⚖️ Fidelidade da tradução" else if (isEn) "⚖️ Translation fidelity" else "⚖️ Fidelidad de traducción",
+                body = if (isPt) "Legendas usam hipérbole ou viés em relação ao fato." else if (isEn) "Captions use hyperbole or bias compared to facts." else "Subtítulos usan hipérbole o sesgo respecto al hecho.",
+                pillText = if (isPt) "⚠ Distorção detectada" else if (isEn) "⚠ Distortion detected" else "⚠ Tergiversación detectada",
                 pillTextColor = "#DC2626",
                 pillBgColor = "#FEE2E2",
                 cardBgColor = "#F8FAFC"
             )
-            isForeign && topNews != null -> QuadrantData(
-                iconAndTitle = "⚖️ Fidelidad de traducción",
-                body = "Texto en ${detectedLang.name} coincide con la fuente original.",
-                pillText = "✓ Fiel (${detectedLang.code}→ES)",
+            needsTranslation && relevantNews != null -> QuadrantData(
+                iconAndTitle = if (isPt) "⚖️ Fidelidade da tradução" else if (isEn) "⚖️ Translation fidelity" else "⚖️ Fidelidad de traducción",
+                body = if (isPt) "Conteúdo em ${videoLang.name} confere com notícia em ${userLang.name}." else "Contenido en ${videoLang.name} coincide con noticias en ${userLang.name}.",
+                pillText = "✓ Fiel (${videoLang.code}→${userLang.code})",
                 pillTextColor = "#15803D",
                 pillBgColor = "#DCFCE7",
                 cardBgColor = "#F8FAFC"
             )
-            isForeign -> QuadrantData(
-                iconAndTitle = "⚖️ Fidelidad de traducción",
-                body = "Idioma ${detectedLang.name}: verifica matices al traducir.",
-                pillText = "⚠ Revisar (${detectedLang.code}→ES)",
+            needsTranslation -> QuadrantData(
+                iconAndTitle = if (isPt) "⚖️ Fidelidade da tradução" else if (isEn) "⚖️ Translation fidelity" else "⚖️ Fidelidad de traducción",
+                body = if (isPt) "Vídeo em ${videoLang.name}: verifique nuances para ${userLang.name}." else "Video en ${videoLang.name}: verifica matices hacia ${userLang.name}.",
+                pillText = "⚠ Revisar (${videoLang.code}→${userLang.code})",
                 pillTextColor = "#B45309",
                 pillBgColor = "#FEF3C7",
                 cardBgColor = "#F8FAFC"
             )
             else -> QuadrantData(
-                iconAndTitle = "⚖️ Fidelidad de traducción",
-                body = "Subtítulos coherentes con el tema principal del clip.",
-                pillText = "✓ Sin omisiones graves",
+                iconAndTitle = if (isPt) "⚖️ Fidelidade da tradução" else if (isEn) "⚖️ Translation fidelity" else "⚖️ Fidelidad de traducción",
+                body = if (isPt) "Legendas coerentes com o tema principal do vídeo." else "Subtítulos coherentes con el tema principal del clip.",
+                pillText = if (isPt) "✓ Sem omissões graves" else "✓ Sin omisiones graves",
                 pillTextColor = "#15803D",
                 pillBgColor = "#DCFCE7",
                 cardBgColor = "#F8FAFC"
@@ -438,13 +463,13 @@ class FloatingBubbleService : Service() {
         }
 
         val slangCard = QuadrantData(
-            iconAndTitle = "💬 Matices y jerga",
-            body = matchedIdiom ?: if (isForeign) {
-                "Idioma ${detectedLang.name}: sin doble sentido crítico."
+            iconAndTitle = if (isPt) "💬 Nuances e gírias" else if (isEn) "💬 Cultural nuances" else "💬 Matices y jerga",
+            body = matchedIdiom ?: if (isPt) {
+                "Idioma do vídeo (${videoLang.name}) sem duplo sentido crítico."
             } else {
-                "Expresiones locales interpretadas en contexto."
+                "Idioma del clip (${videoLang.name}) sin doble sentido crítico."
             },
-            pillText = if (matchedIdiom != null) "Modismo (${detectedLang.code})" else "Idioma: ${detectedLang.name}",
+            pillText = if (matchedIdiom != null) "Gíria / Modismo" else "${videoLang.code} → ${userLang.code}",
             pillTextColor = if (matchedIdiom != null) "#B45309" else "#475569",
             pillBgColor = if (matchedIdiom != null) "#FEF3C7" else "#E2E8F0",
             cardBgColor = "#F8FAFC"
@@ -452,29 +477,29 @@ class FloatingBubbleService : Service() {
 
         val voiceCard = if (hasAiDub) {
             QuadrantData(
-                iconAndTitle = "🎙️ Autenticidad de voz",
-                body = "Metadatos indican doblaje o pista narrada.",
-                pillText = "⚠ Doblaje / Voiceover",
+                iconAndTitle = if (isPt) "🎙️ Autenticidade da voz" else if (isEn) "🎙️ Voice authenticity" else "🎙️ Autenticidad de voz",
+                body = if (isPt) "Metadados indicam dublagem ou narração." else "Metadatos indican doblaje o pista narrada.",
+                pillText = if (isPt) "⚠ Dublagem / Voiceover" else "⚠ Doblaje / Voiceover",
                 pillTextColor = "#B45309",
                 pillBgColor = "#FEF3C7",
                 cardBgColor = "#F8FAFC"
             )
         } else {
             QuadrantData(
-                iconAndTitle = "🎙️ Autenticidad de voz",
-                body = "Voz original sin etiquetas de síntesis IA.",
-                pillText = "✓ Estándar",
+                iconAndTitle = if (isPt) "🎙️ Autenticidade da voz" else if (isEn) "🎙️ Voice authenticity" else "🎙️ Autenticidad de voz",
+                body = if (isPt) "Voz original sem rótulos de síntese IA." else "Voz original sin etiquetas de síntesis IA.",
+                pillText = if (isPt) "✓ Padrão" else "✓ Estándar",
                 pillTextColor = "#15803D",
                 pillBgColor = "#DCFCE7",
                 cardBgColor = "#F8FAFC"
             )
         }
 
-        val sourceCard = if (topNews != null) {
+        val sourceCard = if (relevantNews != null) {
             QuadrantData(
-                iconAndTitle = "🔗 Fuente primaria",
-                body = "${topNews.source}: ${topNews.title.take(46)}...",
-                pillText = "Ver enlace ↗",
+                iconAndTitle = if (isPt) "🔗 Fonte primária (${userLang.code})" else "🔗 Fuente primaria (${userLang.code})",
+                body = "${relevantNews.source}: ${relevantNews.title.take(44)}...",
+                pillText = if (isPt) "Ver notícia ↗" else "Ver enlace ↗",
                 pillTextColor = "#1D4ED8",
                 pillBgColor = "#DBEAFE",
                 cardBgColor = "#FFFBEB",
@@ -482,9 +507,9 @@ class FloatingBubbleService : Service() {
             )
         } else {
             QuadrantData(
-                iconAndTitle = "🔗 Fuente primaria",
-                body = "Tema: \"${keywords.ifBlank { bestPhrase }.take(34)}\"",
-                pillText = "Contrastar en web ↗",
+                iconAndTitle = if (isPt) "🔗 Fonte primária (${userLang.code})" else "🔗 Fuente primaria (${userLang.code})",
+                body = if (isPt) "Buscar em ${userLang.name}: \"${topicForSearch.take(28)}\"" else "Buscar en ${userLang.name}: \"${topicForSearch.take(28)}\"",
+                pillText = if (isPt) "Pesquisar fonte ↗" else "Buscar fuente ↗",
                 pillTextColor = "#1D4ED8",
                 pillBgColor = "#DBEAFE",
                 cardBgColor = "#FFFBEB",
@@ -493,37 +518,81 @@ class FloatingBubbleService : Service() {
         }
 
         return PrototypeAnalysisResult(
-            capturedSnippet = "[${detectedLang.code}] \"${bestPhrase.take(90)}\"",
+            headerSubtitle = if (isPt) "Informação verificada em segundos" else if (isEn) "Verified information in seconds" else "Información verificada en segundos",
+            capturedSnippet = "[${videoLang.code} → ${userLang.code}] \"${bestPhrase.take(86)}\"",
             fidelityCard = fidelityCard,
             slangCard = slangCard,
             voiceCard = voiceCard,
             sourceCard = sourceCard,
+            primaryBtnText = if (isPt) "Ver fonte original" else if (isEn) "View original source" else "Ver fuente original",
+            closeBtnText = if (isPt) "Entendido / Fechar" else if (isEn) "Got it / Close" else "Entendido / Cerrar",
             primaryUrl = searchUrl
         )
     }
 
-    private fun detectLanguage(text: String): DetectedLanguage {
-        val scores = mapOf(
-            DetectedLanguage("EN", "Inglés", "en-US", "US", "US:en") to listOf(" the ", " and ", " that ", " with ", " from ", " breaking ", " says ", " why ", " how ", " what "),
-            DetectedLanguage("PT", "Portugués", "pt-BR", "BR", "BR:pt-419") to listOf(" não ", " com ", " para ", " uma ", " mais ", " isso ", " você ", " pelo ", " são ", "ção "),
-            DetectedLanguage("FR", "Francés", "fr", "FR", "FR:fr") to listOf(" les ", " des ", " dans ", " est ", " avec ", " pour ", " pas ", " une ", " mais ", " qui "),
-            DetectedLanguage("IT", "Italiano", "it", "IT", "IT:it") to listOf(" che ", " non ", " per ", " con ", " sono ", " della ", " gli ", " questo ", " anche ", " più "),
-            DetectedLanguage("DE", "Alemán", "de", "DE", "DE:de") to listOf(" der ", " die ", " das ", " und ", " nicht ", " mit ", " ist ", " auf ", " für ", " sich ")
+    private fun detectVideoLanguage(text: String): LanguageConfig {
+        val clean = " ${text.lowercase().replace(Regex("[^\\p{L}\\s']"), " ")} "
+
+        val lexicons = mapOf(
+            LanguageConfig("EN", "Inglés", "en-US", "US", "US:en") to listOf(
+                " the ", " and ", " that ", " with ", " from ", " this ", " have ", " are ",
+                " was ", " were ", " they ", " their ", " what ", " when ", " where ", " why ",
+                " how ", " who ", " which ", " would ", " could ", " should ", " about ", " into ",
+                " just ", " like ", " people ", " because ", " after ", " before ", " being ",
+                " been ", " out ", " over ", " your ", " our ", " can't ", " don't ", " didn't ",
+                " it's ", " i'm ", " you're ", "ing ", "tion ", "ment "
+            ),
+            LanguageConfig("PT", "Portugués", "pt-BR", "BR", "BR:pt-419") to listOf(
+                " não ", " com ", " para ", " uma ", " mais ", " isso ", " você ", " vocês ",
+                " pelo ", " pela ", " são ", " está ", " estão ", " foi ", " foram ", " mas ",
+                " como ", " muito ", " também ", " já ", " até ", " mesmo ", " depois ", " agora ",
+                " aqui ", " tudo ", " nada ", " fazer ", " pode ", " sobre ", " entre ", " sem ",
+                " nos ", " nas ", " dos ", " das ", " seu ", " sua ", " meus ", " minhas ",
+                "ção ", "ções ", "nha ", "nho ", "lh"
+            ),
+            LanguageConfig("ES", "Español", "es-419", "PE", "PE:es-419") to listOf(
+                " el ", " la ", " los ", " las ", " un ", " una ", " unos ", " unas ",
+                " con ", " para ", " por ", " pero ", " este ", " esta ", " estos ", " estas ",
+                " todo ", " toda ", " todos ", " cuando ", " donde ", " porque ", " sobre ",
+                " entre ", " desde ", " hasta ", " tiene ", " tienen ", " está ", " están ",
+                " fue ", " fueron ", " muy ", " más ", " también ", " ahora ", " aquí ",
+                " qué ", " cómo ", " quién ", "ción ", "dad "
+            ),
+            LanguageConfig("FR", "Francés", "fr", "FR", "FR:fr") to listOf(
+                " les ", " des ", " dans ", " est ", " avec ", " pour ", " pas ", " une ",
+                " mais ", " qui ", " que ", " quoi ", " nous ", " vous ", " ils ", " elles ",
+                " sont ", " était ", " tout ", " tous ", " cette ", " ces ", " sur ", " aux ",
+                " même ", " fait ", " bien ", " très ", " aussi ", " c'est ", " n'est ", " qu'il "
+            ),
+            LanguageConfig("IT", "Italiano", "it", "IT", "IT:it") to listOf(
+                " che ", " non ", " per ", " con ", " sono ", " della ", " delle ", " degli ",
+                " gli ", " questo ", " questa ", " questi ", " anche ", " più ", " molto ",
+                " tutto ", " tutti ", " perché ", " come ", " dove ", " quando ", " essere ",
+                " hanno ", " stato ", " dalla ", " nella ", " sul ", " nel ", " zio ", " ciao "
+            ),
+            LanguageConfig("DE", "Alemán", "de", "DE", "DE:de") to listOf(
+                " der ", " die ", " das ", " und ", " nicht ", " mit ", " ist ", " auf ",
+                " für ", " sich ", " den ", " dem ", " des ", " ein ", " eine ", " einen ",
+                " auch ", " als ", " nach ", " wie ", " aber ", " noch ", " nur ", " oder ",
+                " wir ", " ihr ", " sind ", " war ", " wird ", " haben ", " schon ", " über "
+            )
         )
 
-        val bestMatch = scores.maxByOrNull { (_, markers) ->
-            markers.count { text.contains(it) }
+        var bestLang = LanguageConfig("ES", "Español", "es-419", "PE", "PE:es-419")
+        var bestScore = 0
+
+        for ((lang, tokens) in lexicons) {
+            val score = tokens.count { clean.contains(it) }
+            if (score > bestScore) {
+                bestScore = score
+                bestLang = lang
+            }
         }
 
-        val hitCount = bestMatch?.value?.count { text.contains(it) } ?: 0
-        return if (bestMatch != null && hitCount >= 1) {
-            bestMatch.key
-        } else {
-            DetectedLanguage("ES", "Español", "es-419", "PE", "PE:es-419")
-        }
+        return bestLang
     }
 
-    private fun extractTopicKeywords(texts: List<String>): String {
+    private fun extractKeywordTokens(texts: List<String>): List<String> {
         val stopWords = setOf(
             "para", "como", "pero", "este", "esta", "estos", "estas", "todo", "toda",
             "cuando", "donde", "porque", "sobre", "entre", "desde", "hasta", "tiene",
@@ -537,10 +606,9 @@ class FloatingBubbleService : Service() {
             .replace(Regex("[^\\p{L}\\p{N}\\s]"), " ")
             .split(Regex("\\s+"))
             .map { it.trim() }
-            .filter { it.length >= 3 && !stopWords.contains(it.lowercase()) }
+            .filter { it.length >= 4 && !stopWords.contains(it.lowercase()) }
             .distinct()
-            .take(6)
-            .joinToString(" ")
+            .take(5)
     }
 
     private fun fetchNewsMatches(query: String, hl: String, gl: String, ceid: String): List<NewsMatch> {
@@ -565,7 +633,7 @@ class FloatingBubbleService : Service() {
                 var link = ""
                 var source = ""
 
-                while (eventType != XmlPullParser.END_DOCUMENT && matches.size < 2) {
+                while (eventType != XmlPullParser.END_DOCUMENT && matches.size < 4) {
                     val tag = parser.name
                     when (eventType) {
                         XmlPullParser.START_TAG -> {
@@ -608,7 +676,6 @@ class FloatingBubbleService : Service() {
     private fun renderPrototypeCard(result: PrototypeAnalysisResult) {
         panelView.removeAllViews()
 
-        // 1. ENCABEZADO (Escudo azul + "Contexto Real" + Subtítulo + Botón Apagar + X)
         val headerRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -643,7 +710,7 @@ class FloatingBubbleService : Service() {
         }
 
         val appSubtitle = TextView(this).apply {
-            text = "Información verificada en segundos"
+            text = result.headerSubtitle
             textSize = 12f
             setTextColor(Color.parseColor("#64748B"))
         }
@@ -690,7 +757,6 @@ class FloatingBubbleService : Service() {
         headerRow.addView(closeX)
         panelView.addView(headerRow)
 
-        // 2. FRANJA CON EL TEXTO REAL LEÍDO DEL VIDEO E IDIOMA DETECTADO
         val snippetView = TextView(this).apply {
             text = result.capturedSnippet
             textSize = 11.5f
@@ -711,7 +777,6 @@ class FloatingBubbleService : Service() {
         }
         panelView.addView(snippetView)
 
-        // 3. CUADRÍCULA 2x2 (4 tarjetas exactamente como el prototipo)
         val row1 = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             layoutParams = LinearLayout.LayoutParams(
@@ -747,14 +812,13 @@ class FloatingBubbleService : Service() {
         panelView.addView(row1)
         panelView.addView(row2)
 
-        // 4. DOS BOTONES INFERIORES ("Ver fuente original" + "Entendido / Cerrar")
         val bottomRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
 
         val primaryBtn = Button(this).apply {
-            text = if (result.needsAccessibility) "Activar lectura" else "Ver fuente original"
+            text = result.primaryBtnText
             textSize = 13f
             isAllCaps = false
             setTypeface(null, Typeface.BOLD)
@@ -781,7 +845,7 @@ class FloatingBubbleService : Service() {
         }
 
         val closeBtn = Button(this).apply {
-            text = "Entendido / Cerrar"
+            text = result.closeBtnText
             textSize = 13f
             isAllCaps = false
             setTypeface(null, Typeface.BOLD)
